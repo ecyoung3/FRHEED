@@ -6,10 +6,9 @@ project-includes = [
     "tests",
 ]
 
-# Legacy / deprecated modules and local scratch files excluded during migration
+# Legacy / deprecated modules excluded during migration
 project-excludes = [
     "**/__pycache__/**",
-    "**/*_scratch.py",
     "src/frheed/widgets/**",
     "src/frheed/cameras/flir/**",
     "src/frheed/cameras/usb/**",

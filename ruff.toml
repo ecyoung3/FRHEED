@@ -9,7 +9,6 @@ extend-exclude = [
     "src/frheed/widgets",      # Legacy PyQt5-era widgets (deprecated)
     "src/frheed/cameras/flir", # Legacy PySpin wrapper (deprecated)
     "src/frheed/cameras/usb",  # Legacy OpenCV wrapper (deprecated)
-    "*_scratch.py",            # Local developer scratch scripts
 ]
 
 [lint]
