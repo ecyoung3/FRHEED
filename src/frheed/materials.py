@@ -1,25 +1,33 @@
-"""
-Material properties for use in computations.
+"""Material properties for use in RHEED computations.
 
-NOTE: Currently WIP and not used anywhere.
+Re-exports the structured crystallographic library from ``frheed.core.materials``
+while preserving ``BINARY_LATTICE_PARAMETERS`` for backward compatibility.
 """
 
-from dataclasses import dataclass
-from enum import Enum
+from __future__ import annotations
+
+from frheed.core.materials import (
+    MATERIAL_LIBRARY,
+    CrystalStructure,
+    Material,
+    get_material,
+    lattice_constant_at_temp,
+    monolayer_height_angstrom,
+    surface_row_spacing_angstrom,
+    vegard_lattice_constant,
+)
 
 # Reference (Table 30.1):
 # Adachi, S. (2017). III-V Ternary and Quaternary Compounds.
-# Springer Handbook of Electronic and Photonic Materials, 1–1.
+# Springer Handbook of Electronic and Photonic Materials, 1-1.
 # doi:10.1007/978-3-319-48933-9_30
-
-
-BINARY_LATTICE_PARAMETERS = {  # at 300 K
-    "AlN": {"Zinc blende": {"a": 4.38}, "Wurtzite": {"a": 3.112, "c": 4.982}},  # in Angstroms
+BINARY_LATTICE_PARAMETERS: dict[str, dict[str, dict[str, float]]] = {  # at 300 K, in Angstroms
+    "AlN": {"Zinc blende": {"a": 4.38}, "Wurtzite": {"a": 3.112, "c": 4.982}},
     "AlP": {"Zinc blende": {"a": 5.4635}},
     "AlAs": {"Zinc blende": {"a": 5.66139}},
     "AlSb": {"Zinc blende": {"a": 6.1355}},
-    "α-GaN": {"Wurtzite": {"a": 3.1896, "c": 5.1855}},  # alpha (α) is Alt+224
-    "ß-GaN": {"Zinc blende": {"a": 4.52}},  # beta (ß) is Alt+225
+    "α-GaN": {"Wurtzite": {"a": 3.1896, "c": 5.1855}},
+    "ß-GaN": {"Zinc blende": {"a": 4.52}},
     "GaP": {"Zinc blende": {"a": 5.4508}},
     "GaAs": {"Zinc blende": {"a": 5.65330}},
     "GaSb": {"Zinc blende": {"a": 6.09593}},
@@ -29,13 +37,14 @@ BINARY_LATTICE_PARAMETERS = {  # at 300 K
     "InSb": {"Zinc blende": {"a": 6.47937}},
 }
 
-
-class CrystalStructure(Enum):
-    WURTZITE = "Wurtzite"
-    ZINC_BLENDE = "Zinc blende"
-
-
-@dataclass
-class Material:
-    compound: str
-    structure: CrystalStructure
+__all__ = [
+    "BINARY_LATTICE_PARAMETERS",
+    "MATERIAL_LIBRARY",
+    "CrystalStructure",
+    "Material",
+    "get_material",
+    "lattice_constant_at_temp",
+    "monolayer_height_angstrom",
+    "surface_row_spacing_angstrom",
+    "vegard_lattice_constant",
+]

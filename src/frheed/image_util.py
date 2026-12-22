@@ -1,33 +1,32 @@
-"""Image processing utilities."""
+"""Image region extraction and Qt image conversion utilities.
 
-import cv2
+Delegates pure-NumPy geometry to ``frheed.core`` while preserving backward-compatible
+signatures for ``ui/`` and ``widgets/``.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
 import numpy as np
 import numpy.typing as npt
-from PyQt6 import QtGui
+
+from frheed.core.image import get_image_shape
+from frheed.core.models import EllipseRoi, LineProfileResult, LineRoi, RectRoi
+from frheed.core.roi import (
+    extract_ellipse_region,
+    extract_line_profile,
+    extract_rect_region,
+)
+
+if TYPE_CHECKING:
+    from PyQt6 import QtGui
 
 ImageArray = npt.NDArray[np.generic]
 
 
-def get_image_shape(image: ImageArray) -> tuple[int, int, int]:
-    """Returns the height, width, and number of channels of an image.
-
-    Raises:
-        TypeError if the image has less than 2 dimensions or greater than 3 dimensions.
-    """
-    match image.ndim:
-        case 2:
-            height, width = image.shape
-            channels = 1
-        case 3:
-            height, width, channels = image.shape
-        case _:
-            raise TypeError(f"Image with shape {image.shape} has unsupported number of dimensions")
-
-    return (height, width, channels)
-
-
 def qimage_to_ndarray(image: QtGui.QImage) -> ImageArray:
-    """Converts a QImage to a numpy array."""
+    """Convert a ``QImage`` to a numpy array."""
     if (image_bits := image.bits()) is None:
         raise ValueError("Image contains no data")
 
@@ -36,52 +35,125 @@ def qimage_to_ndarray(image: QtGui.QImage) -> ImageArray:
     depth = image.depth() // 8  # bits to bytes
 
     image_bytes = image_bits.asstring(image.sizeInBytes())
-    image_array = np.frombuffer(image_bytes, dtype=np.uint8).reshape((height, width, depth))
+    image_array: ImageArray = np.frombuffer(image_bytes, dtype=np.uint8).reshape(
+        (height, width, depth)
+    )
     return image_array
 
 
+def _clamp_box_min_span(
+    image: ImageArray,
+    x1: int,
+    y1: int,
+    x2: int,
+    y2: int,
+) -> tuple[int, int, int, int]:
+    height, width, _ = get_image_shape(image)
+    xmin, xmax = sorted((int(x1), int(x2)))
+    ymin, ymax = sorted((int(y1), int(y2)))
+    xmin = max(0, min(width - 1, xmin))
+    ymin = max(0, min(height - 1, ymin))
+    xmax = max(xmin + 1, min(width, xmax))
+    ymax = max(ymin + 1, min(height, ymax))
+    return xmin, ymin, xmax, ymax
+
+
 def get_rectangle_region(image: ImageArray, x1: int, y1: int, x2: int, y2: int) -> ImageArray:
-    """Returns the region of an image bound by a rectangle."""
-    # The region must have nonzero dimensions
-    h, w = image.shape[:2]
-    return np.copy(image[min(y1, h - 2) : max(y2, y1 + 1), min(x1, w - 2) : max(x2, x1 + 1)])
+    """Return the region of an image bound by a rectangle in sensor pixel coordinates."""
+    xmin, ymin, xmax, ymax = _clamp_box_min_span(image, x1, y1, x2, y2)
+    roi = RectRoi(roi_id="rect", x1=float(xmin), y1=float(ymin), x2=float(xmax), y2=float(ymax))
+    return extract_rect_region(image, roi)
 
 
-def get_ellipse_region(image: ImageArray, x1: int, y1: int, x2: int, y2: int) -> ImageArray:
-    """Returns the region of an image bound by an ellipse."""
-    # Get the region within the ellipse bounding box
-    region = get_rectangle_region(image, x1, y1, x2, y2)
-
-    # Mask all pixels outside the ellipse
-    height, width, channels = get_image_shape(region)
-    center_x = width // 2
-    center_y = height // 2
-    mask = np.ones(region.shape, dtype=np.uint8)
-    cv2.ellipse(
-        mask,
-        center=(center_x, center_y),
-        axes=(center_x, center_y),
-        angle=0,
-        startAngle=0,
-        endAngle=360,
-        color=[0] * channels,
-        thickness=-1,  # negative thickness will draw a filled ellipse
+def get_ellipse_region(
+    image: ImageArray, x1: int, y1: int, x2: int, y2: int
+) -> np.ma.MaskedArray[Any, np.dtype[Any]]:
+    """Return the masked region of an image bound by an ellipse."""
+    xmin, ymin, xmax, ymax = _clamp_box_min_span(image, x1, y1, x2, y2)
+    roi = EllipseRoi(
+        roi_id="ellipse", x1=float(xmin), y1=float(ymin), x2=float(xmax), y2=float(ymax)
     )
-    return np.ma.MaskedArray(region, mask=np.ma.make_mask(mask))
+    return extract_ellipse_region(image, roi)
 
 
 def get_line_region(
-    image: ImageArray, x1: int, y1: int, x2: int, y2: int, thickness: int = 1
-) -> ImageArray:
-    """Returns the region of an image under a line."""
-    # Get the region within the line bounding box
-    region = get_rectangle_region(image, x1, y1, x2, y2)
-    if x1 == x2 or y1 == y2:
-        # Region is already a line and does not require masking
-        return region
+    image: ImageArray,
+    x1: int,
+    y1: int,
+    x2: int,
+    y2: int,
+    thickness: int = 1,
+) -> np.ma.MaskedArray[Any, np.dtype[Any]]:
+    """Return the bounding region of an image with pixels off the directed line masked out.
 
-    # Mask all pixels not under the line
-    height, width, channels = get_image_shape(region)
-    mask = np.zeros(region.shape, dtype=np.uint8)
-    cv2.line(mask, pt1=(0, 0), pt2=(height, width), color=[0] * channels, thickness=thickness)
-    return np.ma.MaskedArray(region, mask=np.ma.make_mask(mask))
+    Preserves exact ``(x1, y1) -> (x2, y2)`` orientation (including negative slopes) and
+    uses ``(x, y) = (col, row)`` sensor coordinates without swapping axes on non-square images.
+    """
+    height, width, _channels = get_image_shape(image)
+    if thickness < 1:
+        raise ValueError(f"thickness must be >= 1, got {thickness!r}")
+
+    # Inclusive bounding box containing both endpoints, clamped to valid sensor indices
+    x0 = max(0, min(width - 1, min(int(x1), int(x2))))
+    y0 = max(0, min(height - 1, min(int(y1), int(y2))))
+    x_end = max(x0 + 1, min(width, max(int(x1), int(x2)) + 1))
+    y_end = max(y0 + 1, min(height, max(int(y1), int(y2)) + 1))
+
+    region = np.array(image[y0:y_end, x0:x_end], copy=True)
+
+    xs = np.arange(x0, x_end, dtype=np.float64)
+    ys = np.arange(y0, y_end, dtype=np.float64)
+    grid_x, grid_y = np.meshgrid(xs, ys)
+
+    dx = float(x2 - x1)
+    dy = float(y2 - y1)
+    len_sq = dx * dx + dy * dy
+    if len_sq == 0.0:
+        dist = np.hypot(grid_x - float(x1), grid_y - float(y1))
+    else:
+        t = np.clip(((grid_x - float(x1)) * dx + (grid_y - float(y1)) * dy) / len_sq, 0.0, 1.0)
+        proj_x = float(x1) + t * dx
+        proj_y = float(y1) + t * dy
+        dist = np.hypot(grid_x - proj_x, grid_y - proj_y)
+
+    half_thick = max(0.5 * float(thickness), 0.5)
+    mask_2d = dist > half_thick
+    if region.ndim == 3:
+        mask: npt.NDArray[np.bool_] = np.broadcast_to(
+            mask_2d[:, :, np.newaxis], region.shape
+        ).copy()
+    else:
+        mask = mask_2d
+
+    return np.ma.MaskedArray(region, mask=mask)
+
+
+def get_line_profile(
+    image: ImageArray,
+    x1: float,
+    y1: float,
+    x2: float,
+    y2: float,
+    width_px: float = 1.0,
+) -> LineProfileResult:
+    """Sample a directed 1D line profile using ``frheed.core.roi.extract_line_profile``."""
+    roi = LineRoi(
+        roi_id="line",
+        x1=float(x1),
+        y1=float(y1),
+        x2=float(x2),
+        y2=float(y2),
+        width_px=float(width_px),
+    )
+    return extract_line_profile(image, roi)
+
+
+__all__ = [
+    "ImageArray",
+    "get_ellipse_region",
+    "get_image_shape",
+    "get_line_profile",
+    "get_line_region",
+    "get_rectangle_region",
+    "qimage_to_ndarray",
+]

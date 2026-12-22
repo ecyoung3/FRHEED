@@ -1,137 +1,119 @@
-"""
-Assorted image processing operations.
+"""Assorted image processing operations.
+
+Delegates core normalization, grayscale conversion, and LUT colormapping to
+``frheed.core.image`` with cached colormap lookup tables.
 """
 
-import cv2
+from __future__ import annotations
+
+import logging
+from functools import lru_cache
+from typing import TYPE_CHECKING, Any
+
 import numpy as np
-from matplotlib import pyplot as plt
-from PyQt6.QtGui import QImage, QPixmap
+import numpy.typing as npt
+
+from frheed.core.image import (
+    build_colormap_lut,
+    list_builtin_colormaps,
+    normalize_uint8,
+)
+from frheed.core.image import (
+    to_grayscale as _core_to_grayscale,
+)
+
+if TYPE_CHECKING:
+    from PyQt6.QtGui import QImage, QPixmap
+
+logger = logging.getLogger(__name__)
 
 
-# https://stackoverflow.com/a/1735122/10342097
-def normalize(arr: np.ndarray) -> np.ndarray:
+def normalize(arr: npt.NDArray[Any]) -> npt.NDArray[np.uint8]:
+    """Normalize a numpy array into ``[0, 255]`` as ``uint8`` without mutating ``arr``."""
+    return normalize_uint8(arr)
+
+
+@lru_cache(maxsize=64)
+def _get_cached_cmap_lut(cmap_name: str, *, bgr_order: bool) -> npt.NDArray[np.uint8]:
+    """Build and cache a read-only ``(256, 3)`` ``uint8`` colormap lookup table."""
+    try:
+        from matplotlib import colormaps as mpl_colormaps  # noqa: PLC0415
+
+        cmap = mpl_colormaps[cmap_name]
+        sample_points = np.linspace(0.0, 1.0, 256, dtype=np.float64)
+        rgba = np.asarray(cmap(sample_points, bytes=True), dtype=np.uint8)
+        rgb = rgba[:, :3]
+        lut = rgb[:, ::-1].copy() if bgr_order else rgb.copy()
+        lut.setflags(write=False)
+        return lut
+    except (ImportError, KeyError):
+        return build_colormap_lut(cmap_name, bgr=bgr_order)
+
+
+def apply_cmap(
+    arr: npt.NDArray[Any],
+    cmap_name: str,
+    bgr_order: bool = False,  # noqa: FBT001, FBT002 - legacy public signature
+) -> npt.NDArray[np.uint8]:
+    """Apply a named colormap to a single-channel image using a cached 256-entry LUT.
+
+    Returns an ``(h, w, 3)`` ``uint8`` array in RGB (or BGR if ``bgr_order=True``).
     """
-    Normalize a numpy array between 0 and 255 as uint8.
-
-    Parameters
-    ----------
-    arr : np.ndarray
-        The array to normalize.
-
-    %timeit results (1536 x 2048, float32):
-        6.41 ms ± 248 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)
-
-    """
-
-    # Return if array is already uint8
-    dtype = arr.dtype
-    if dtype == np.uint8:
-        return arr
-
-    # Cast to floating point if it isn't already
-    # https://stackoverflow.com/a/1168729/10342097
-    if dtype.kind in ("u", "i"):
-        # Warning: copy=False means the original input is modified!
-        arr = arr.astype(np.float32, copy=True)
-
-    # Normalize between 0 and 255
-    arr *= 255 / arr.max()
-
-    # Convert back to uint8
-    return arr.astype(np.uint8, copy=True)
+    gray = _core_to_grayscale(arr) if arr.ndim == 3 else arr
+    arr_u8 = gray if gray.dtype == np.uint8 else normalize_uint8(gray)
+    lut = _get_cached_cmap_lut(cmap_name, bgr_order=bgr_order)
+    result: npt.NDArray[np.uint8] = lut[arr_u8]
+    return result
 
 
-def apply_cmap(arr: np.ndarray, cmap_name: str, bgr_order: bool = False) -> np.ndarray:
-    """
-    Apply a named colormap to an array.
-
-    Parameters
-    ----------
-    arr : np.ndarray
-        The array to apply the colormap to. The array must be single-channel (not RGB).
-    cmap : str
-        The name of the colormap to apply (any valid matplotlib colormap).
-    rgbA_order : bool
-        Whether the provided array is in BGR order instead of RGB order.
-
-    Returns
-    -------
-    np.ndarray
-        The original array with the colormap applied to it.
-        The resulting array will be RGB888 (RGB where each channel is uint8).
-        It will have a shape of (h, w, 3) where (h, w) are the height
-        and width of the input array.
-
-    """
-    cmap = plt.get_cmap(cmap_name, 256)
-    rgba_data = plt.cm.ScalarMappable(cmap=cmap).to_rgba(np.arange(0, 1, 1 / 256), bytes=True)
-    rgba_data = rgba_data[:, 0:-1].reshape((256, 1, 3))
-
-    # Convert to 3-channel RGB/BGR uint8 for OpenCV
-    cmap_data = np.zeros((256, 1, 3), np.uint8)
-
-    # Remove the alpha channel and optionally reverse RGB to BGR
-    if bgr_order:
-        cmap_data[:, :, :] = rgba_data[:, :, ::-1]
-    else:
-        cmap_data[:, :, :] = rgba_data[:, :, :]
-
-    return cv2.applyColorMap(arr, cmap_data)
+def to_grayscale(array: npt.NDArray[Any]) -> npt.NDArray[Any]:
+    """Convert a 3-channel BGR or 4-channel RGBA image to 2D monochrome intensity."""
+    is_bgr = array.ndim == 3 and array.shape[-1] == 3
+    return _core_to_grayscale(array, bgr=is_bgr)
 
 
-def to_grayscale(array: np.ndarray) -> np.ndarray:
-    # Get number of channels
-    shape = array.shape
-    channels = 1 if len(shape) == 2 else shape[-1]
+def ndarray_to_qimage(array: npt.NDArray[Any]) -> QImage:
+    """Convert an RGB888 numpy array to a ``QImage``."""
+    from PyQt6.QtGui import QImage as _QImage  # noqa: PLC0415
 
-    # Convert to grayscale if image is 3-channel
-    if channels == 3:
-        return cv2.cvtColor(array, cv2.COLOR_BGR2GRAY)
-
-    # Convert to grayscale if RGBA
-    elif channels == 4:
-        return cv2.cvtColor(array, cv2.COLOR_RGBA2GRAY)
-
-    # Otherwise, assume already grayscale
-    return array
+    contig = np.ascontiguousarray(array)
+    h, w = contig.shape[0:2]
+    bytes_per_line = int(contig.strides[0])
+    return _QImage(contig.data, w, h, bytes_per_line, _QImage.Format.Format_RGB888).copy()
 
 
-def ndarray_to_qimage(array: np.ndarray) -> QImage:
-    """Convert a grayscale image to a QImage."""
-    # Copy the array otherwise you could get an error that QImage argument 1
-    # has unexpected type 'memoryview'
-    array = array.copy()
+def ndarray_to_qpixmap(array: npt.NDArray[Any]) -> QPixmap:
+    """Convert a numpy array to a ``QPixmap``."""
+    from PyQt6.QtGui import QPixmap as _QPixmap  # noqa: PLC0415
 
-    # Convert to QImage
-    h, w = array.shape[0:2]
-    bytes_per_line = array.strides[0]  # assuminng C-contiguous array
-    return QImage(array.data, w, h, bytes_per_line, QImage.Format.Format_RGB888)
+    return _QPixmap(ndarray_to_qimage(array))
 
 
-def ndarray_to_qpixmap(array: np.ndarray) -> QPixmap:
-    """Convert a numpy array to a QPixmap."""
-    return QPixmap(ndarray_to_qimage(array))
+def column_to_image(column: npt.NDArray[Any] | list[Any]) -> npt.NDArray[Any]:
+    """Convert a 1D column vector into an inverted 2D ``(H, 1)`` image column."""
+    col_arr = np.asarray(column)
+    return col_arr[::-1, np.newaxis]
 
 
-def column_to_image(column: np.ndarray | list) -> np.ndarray:
-    # Convert column to ndarray
-    column = np.array(column)
-
-    # Convert to 2D array
-    return column[::-1, np.newaxis]
-
-
-def extend_image(image: np.ndarray, new_col: np.ndarray) -> np.ndarray:
-    """Append a new column onto the right side of an image."""
-    # Make sure the new column is the same height as the image
-    # If it isn't, pad the edges with np.nan
-    h, w = image.shape[:2]
+def extend_image(image: npt.NDArray[Any], new_col: npt.NDArray[Any]) -> npt.NDArray[Any]:
+    """Append a new column onto the right side of a 2D kymograph image."""
+    h = int(image.shape[0])
     if new_col.size != h:
-        print(f"Image height {h} does not match column height {new_col.size}")
+        logger.warning(
+            "Image height %d does not match incoming column height %d; starting new column",
+            h,
+            new_col.size,
+        )
         return column_to_image(new_col)
 
     return np.append(image, column_to_image(new_col), axis=1)
 
 
 def get_valid_colormaps() -> list[str]:
-    return list(plt.colormaps())
+    """Return available colormap names."""
+    try:
+        from matplotlib import colormaps as mpl_colormaps  # noqa: PLC0415
+
+        return list(mpl_colormaps)
+    except ImportError:
+        return list(list_builtin_colormaps())

@@ -1,71 +1,62 @@
-"""
-General utility functions for FRHEED.
-"""
+"""General utility functions for FRHEED."""
 
-import os
+from __future__ import annotations
+
+import json
 import sys
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
-from PyQt6.QtGui import QColor, QIcon, QPen, QScreen
-from PyQt6.QtWidgets import QApplication, QWidget
 
-from frheed import settings
+from frheed.constants import CONFIG_DIR, ICONS_DIR
+from frheed.core.config import load_legacy_json_config
+from frheed.core.formatting import snip_arrays, unit_string
 
 if TYPE_CHECKING:
     from numpy.typing import NDArray
     from PyQt6.QtCore import QCoreApplication
+    from PyQt6.QtGui import QColor, QIcon, QPen
+    from PyQt6.QtWidgets import QApplication, QWidget
 
 
 def fit_screen(widget: QWidget, scale: float = 0.5) -> None:
-    """Fit a widget in the center of the main screen"""
-    # Get main screen geometry
-    available_geometry = QScreen().availableGeometry()
+    """Fit a widget in the center of the primary screen."""
+    from PyQt6.QtWidgets import QApplication as _QApplication  # noqa: PLC0415
+
+    screen = widget.screen() or _QApplication.primaryScreen()
+    if screen is None:
+        return
+
+    available_geometry = screen.availableGeometry()
     tot_w, tot_h = available_geometry.width(), available_geometry.height()
 
-    # Resize widget to 75% of available space
     w, h = int(tot_w * scale), int(tot_h * scale)
     widget.resize(w, h)
 
-    # Move to center of screen
     dx, dy = int((tot_w - w) / 2), int((tot_h - h) / 2)
     widget.move(dx, dy)
 
 
 def get_icon(name: str) -> QIcon:
-    """Get the icon with the given name from the icons directory as a QIcon."""
-    from frheed.constants import ICONS_DIR
+    """Get the icon with the given name from the icons directory as a ``QIcon``."""
+    from PyQt6.QtGui import QIcon as _QIcon  # noqa: PLC0415
 
-    return QIcon(os.path.join(ICONS_DIR, f"{name}.ico"))
+    return _QIcon(str(Path(ICONS_DIR) / f"{name}.ico"))
 
 
 def test_widget(
-    widget_class: type, block: bool = False, **kwargs: dict
+    widget_class: type[Any],
+    block: bool = False,  # noqa: FBT001, FBT002 - legacy public signature
+    **kwargs: Any,
 ) -> tuple[QWidget, QApplication | QCoreApplication]:
-    """
-    Create a widget from the provided class using the *args and **kwargs,
-    and start a blocking application event loop if block = True.
+    """Instantiate a widget class and optionally run a blocking Qt event loop."""
+    from PyQt6.QtWidgets import QApplication as _QApplication  # noqa: PLC0415
 
-    Parameters
-    ----------
-    widget_class : type
-        Class of the widget to be created (NOT the widget itself).
-    block : bool, optional
-        Whether or not to start the blocking event loop automatically.
-        The default is False.
-    *args
-        Positional arguments to be passed to the widget_class.
-    **kwargs
-        Keyword arguments to be passed to the widget_class.
+    from frheed import settings  # noqa: PLC0415
 
-    Returns
-    -------
-    Tuple[QWidget, QApplication]
-        A tuple containing the widget and QApplication instance.
-
-    """
-    app = QApplication.instance() or QApplication(["FRHEED"])
-    if isinstance(app, QApplication):
+    app = _QApplication.instance() or _QApplication(["FRHEED"])
+    if isinstance(app, _QApplication):
         app.setStyle(settings.APP_STYLE)
         app.lastWindowClosed.connect(app.quit)
 
@@ -75,282 +66,84 @@ def test_widget(
     fit_screen(widget)
     widget.show()
 
-    # NOTE: exec() starts a blocking loop; any code after will not run
-    sys.exit(app.exec()) if block else None
+    if block:
+        sys.exit(app.exec())
 
     return (widget, app)
 
 
-def unit_string(
-    value: float, unit: str | None, sep: str | None = None, precision: int | None = 2
-) -> str:
-    """
-    Format a unit string depending on the order of magnitude.
-    For example: 3_000_000 µm -> 3 m if base_unit = "m".
-
-    Parameters
-    ----------
-    value : Union[float, int]
-        The value to format as a string with appropriate units.
-    unit : str
-        Unit, such as "m" for meters or "µm" for microns.
-    sep : Optional[str], optional
-        Separator between the value and the suffix. If the default of None
-        is used, the separator will be a space (" ").
-    precision : Optional[int], optional
-        Floating point precision to format as. If the default of None is
-        used, the inferred format "{...:,g}" will be used.
-
-    Returns
-    -------
-    str
-        A formatted string displaying the value with appropriate units.
-
-    """
-
-    from math import floor, log10
-
-    # Certain units should have particular specifiers
-    no_space_units = ["%"]
-    sep = sep or " "
-    if unit and any(v in unit for v in no_space_units):
-        sep = ""
-
-    # If unit is specific one, return early
-    if unit in ["dB", "Hz", "%"]:
-        if precision:
-            return f"{value:.{precision}f}{sep}{unit}"
-        else:
-            return f"{value:,g}{sep}{unit}"
-
-    # If no unit is given, just format using :,g
-    if not unit:
-        unit_str = f"{value:,g}" if precision is None else f"{value:.{precision}f}"
-        return unit_str
-
-    # Get prefixes for magnitudes, e.g. 10^-9 -> "n" for "nano"
-    prefixes = {
-        -9: "n",  # nano
-        -6: "µ",  # micro
-        -3: "m",  # milli
-        -2: "c",  # centi
-        -1: "d",  # deci
-        0: "",  # base units
-        3: "k",  # kilo
-        6: "M",  # mega
-        9: "G",  # giga
-    }
-
-    # For certain units, like seconds, only certain prefixes should be used
-    if unit and unit[-1] == "s":
-        prefixes = {mag: s for mag, s in prefixes.items() if mag % 3 == 0}
-
-    # Get magnitudes from prefices
-    magnitudes = {prefix: mag for mag, prefix in prefixes.items()}
-
-    # Add entry for things like "u" instead of "µ"
-    magnitudes["u"] = -6
-
-    # Make sure value is > 0 so log is valid
-    if value < 0:
-        value = abs(value)
-        sign = "-"
-    else:
-        sign = ""
-
-    # Make sure unit is only a single character in case something like µm is given
-    # and the first character is in magnitudes
-    unit_type = unit[-1] if unit[0] in magnitudes else unit
-
-    # Scale value if unit already has a magnitude, e.g. µs
-    if len(unit) > 1:
-        value *= 10 ** magnitudes.get(unit[0], 0)
-
-    # Get order of magnitude
-    if value != 0:
-        magnitude = floor(log10(value))
-    else:
-        magnitude = 0
-
-    # If magnitude is not in prefixes, find the closest prefix
-    if magnitude not in prefixes:
-        magnitude = sorted(prefixes.keys(), key=lambda p: abs(magnitude - p))[0]
-
-    # Scale value by determined magnitude
-    scaled_value = value / (10**magnitude)
-
-    # Get unit prefix
-    prefix = prefixes[magnitude]
-
-    # Generate unit string
-    if precision is None:
-        unit_str = f"{sign}{scaled_value:,g}{sep}{prefix}{unit_type}"
-    else:
-        unit_str = f"{sign}{scaled_value:.{precision}f}{sep}{prefix}{unit_type}"
-
-    return unit_str
-
-
-def save_settings(settings: dict[str, dict[str, bool | str | float | int]], name: str) -> None:
-    """
-    Save a dictionary of settings to a .json file.
-
-    Parameters
-    ----------
-    settings : Dict[str, Dict[str, Union[bool, str, float, int]]]
-        A dictionary of the settings.
-    name : str
-        The name of the settings group to be saved.
-
-    """
-    import json
-
-    from frheed.constants import CONFIG_DIR
-
-    # TODO: Switch to using TOML config
-    # Create dictionary with each setting represented by as dictionary
-    # containing the value and type of that value so it can be converted back
+def save_settings(
+    settings_dict: dict[str, dict[str, bool | str | float | int]],
+    name: str,
+) -> None:
+    """Save a dictionary of settings to a legacy ``.json`` file in ``CONFIG_DIR``."""
+    config_dir = Path(CONFIG_DIR)
+    config_dir.mkdir(parents=True, exist_ok=True)
     config: dict[str, dict[str, Any]] = {}
-    for group_name, setting_dict in settings.items():
+    for group_name, setting_dict in settings_dict.items():
         config[group_name] = {}
         for setting, value in setting_dict.items():
             config[group_name][setting] = {"value": value, "type": type(value).__name__}
 
-    # Get filepath
-    path = os.path.join(CONFIG_DIR, f"{name}_settings.json")
-
-    # Save the configuration file
-    with open(path, "w") as f:
+    path = config_dir / f"{name}_settings.json"
+    with path.open("w", encoding="utf-8") as f:
         json.dump(config, f, indent="\t")
 
 
 def load_settings(name: str) -> dict[str, dict[str, bool | str | float | int]]:
-    """
-    Load a .json file into a dictionary of settings with proper types.
-
-    Parameters
-    ----------
-    name : str
-        The name of the settings group to be loaded.
-
-    Returns
-    -------
-    dict
-        Dictionary containing the settings with values converted
-    to their proper types.
-
-    """
-    import json
-    from ast import literal_eval
-
-    from frheed.constants import CONFIG_DIR
-
-    # TODO: Switch to using TOML config files
-    # Get filepath
-    path = os.path.join(CONFIG_DIR, f"{name}_settings.json")
-
-    # This will raise an OSError if the file doesn't exist or is inaccessible
-    with open(path, "r") as f:
-        json_dict: dict[str, Any] = json.load(f)
-
-    # Convert to proper types
-    config: dict[str, Any] = {}
-    for group_name, setting_dict in json_dict.items():
-        config[group_name] = {}
-        for setting, info in setting_dict.items():
-            string_value = info["value"]
-            type_ = info["type"]
-
-            # json will natively convert some objects
-            if not isinstance(string_value, str):
-                config[group_name][setting] = string_value
-                continue
-
-            # Convert booleans
-            if type_ == "bool":
-                value = literal_eval(string_value)
-
-            # Keep strings as strings
-            elif type_ in ["string", "str"]:
-                value = string_value
-
-            # Convert integers and floats
-            elif type_ in ["float", "int"]:
-                value = literal_eval(string_value)
-
-            # Try to convert if some other type is specified
-            else:
-                try:
-                    value = literal_eval(string_value)
-                except ValueError:
-                    value = string_value
-
-            # Store updated type
-            config[group_name][setting] = value
-
-    return config
+    """Load a legacy ``.json`` settings file from ``CONFIG_DIR``."""
+    path = Path(CONFIG_DIR) / f"{name}_settings.json"
+    return load_legacy_json_config(path)
 
 
 def sample_array(
     w: int = 2048, h: int = 1536, channels: int = 3, dtype: str = "uint8"
-) -> np.ndarray:
-    """
-    Generate a sample numpy array with the given dimensions and dtype.
-
-    Parameters
-    ----------
-    w : int, optional
-        Width of the array. The default is 2048.
-    h : int, optional
-        Height of the array. The default is 1536.
-    channels : int, optional
-        Number of channels in the array. The default is 3.
-    dtype : str, optional
-        Data type of the array. The default is "uint8".
-
-    Returns
-    -------
-    numpy.ndarray
-        The resulting array with shape (h, w, channels) of type "dtype".
-
-    """
-
-    # Get the image shape
-    shape = (h, w, channels) if channels > 1 else (h, w)
-
-    # Create the array
-    arr = (np.random.rand(*shape) * 255).astype(dtype)
-
-    return arr
+) -> NDArray[Any]:
+    """Generate a sample numpy array with the given dimensions and dtype."""
+    shape: tuple[int, ...] = (h, w, channels) if channels > 1 else (h, w)
+    rng = np.random.default_rng()
+    return (rng.random(shape) * 255).astype(dtype)
 
 
-def get_qcolor(color: str | tuple | QColor) -> QColor:
-    """Create a QColor. See https://doc.qt.io/qt-5/qcolor.html"""
+def get_qcolor(color: str | tuple[int, ...] | QColor) -> QColor:
+    """Create a ``QColor`` from a name/hex string, RGB(A) tuple, or existing ``QColor``."""
+    from PyQt6.QtGui import QColor as _QColor  # noqa: PLC0415
 
     if isinstance(color, str):
-        return QColor(color)
-
-    elif isinstance(color, tuple):
-        return QColor(*color)
-
-    elif isinstance(color, QColor):
+        return _QColor(color)
+    if isinstance(color, tuple):
+        return _QColor(*color)
+    if isinstance(color, _QColor):
         return color
-
-    else:
-        raise TypeError(f"Unsupported color type {type(color)}")
+    raise TypeError(f"Unsupported color type {type(color)}")
 
 
-def get_qpen(color: str | tuple | QColor, cosmetic: bool = True) -> QPen:
-    """Create a QPen with the specified color"""
-    pen = QPen(get_qcolor(color))
+def get_qpen(
+    color: str | tuple[int, ...] | QColor,
+    cosmetic: bool = True,  # noqa: FBT001, FBT002 - legacy public signature
+) -> QPen:
+    """Create a ``QPen`` with the specified color."""
+    from PyQt6.QtGui import QPen as _QPen  # noqa: PLC0415
+
+    pen = _QPen(get_qcolor(color))
     pen.setCosmetic(cosmetic)
     return pen
 
 
 def snip_lists(*lists: NDArray[np.float64]) -> list[NDArray[np.float64]]:
-    min_len = min(map(len, lists))
-    return [L[:min_len] for L in lists]
+    """Truncate arrays/lists to the shortest length (delegates to ``snip_arrays``)."""
+    return snip_arrays(*lists)
 
 
-if __name__ == "__main__":
-    pass
+__all__ = [
+    "fit_screen",
+    "get_icon",
+    "get_qcolor",
+    "get_qpen",
+    "load_settings",
+    "sample_array",
+    "save_settings",
+    "snip_lists",
+    "test_widget",
+    "unit_string",
+]
