@@ -5,8 +5,8 @@ build-backend = "hatchling.build"
 [project]
 name = "FRHEED"
 description = "A GUI for real-time RHEED analysis."
-license = {file = "LICENSE"}
-requires-python = ">=3.10.4, <3.11"  # PySpin only supports up to 3.10
+license = { file = "LICENSE" }
+requires-python = ">=3.12"
 authors = [
     { name = "Elliot Young", email = "elliot.young1996@gmail.com" },
 ]
@@ -19,30 +19,43 @@ keywords = [
     "imaging",
 ]
 classifiers = [
-    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "License :: OSI Approved :: GNU Affero General Public License v3",
 ]
 dependencies = [
-    "attrs == 23.2.*",
-    "matplotlib == 3.8.*",
-    "numpy == 1.26.*",
-    "opencv-python == 4.9.0.*",
-    "platformdirs == 4.2.*",
-    "PyQt6 == 6.6.1",  # QCamera does not work on 6.7.0 on Windows 11
-    "PyQt6-Qt6 == 6.6.1",  # Force to match PyQt6 version otherwise DLL load may fail
-    "pyqtgraph == 0.13.*",
-    "scipy == 1.13.*",
+    "numpy>=2.0",
+    "scipy>=1.14",
+    "platformdirs>=4.3",
 ]
 dynamic = ["version"]
 
 [project.optional-dependencies]
-dev = [
-    "mypy == 1.10.*",
-    "pytest == 8.2.*",
-    "ruff == 0.4.3",
-    "uv == 0.1.39",
+usb = [
+    "opencv-python>=4.10",
 ]
-# TODO(ecyoung3): Add requirements for 3rd-part (e.g. FLIR) cameras (maybe use open source, aravis?)
+gui = [
+    "PyQt6>=6.7",
+    "pyqtgraph>=0.13.7",
+    "matplotlib>=3.9",
+    "attrs>=24.2",
+    "opencv-python>=4.10",
+]
+all = [
+    "FRHEED[gui,usb]",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0",
+    "pytest-cov>=6.0",
+    "ruff>=0.11",
+    "pyrefly>=0.15",
+    "opencv-python>=4.10",
+    "attrs>=24.2",
+    "matplotlib>=3.9",
+]
 
 [project.urls]
 Homepage = "https://github.com/ecyoung3/FRHEED"
@@ -53,56 +66,17 @@ path = "src/frheed/__init__.py"
 
 [tool.hatch.build.targets.sdist]
 include = [
+    "/src",
+    "/tests",
+    "/docs",
     "/.github",
+]
+exclude = [
+    "*_scratch.py",
 ]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/frheed"]
-
-[tool.ruff]
-# preview = true
-line-length = 100
-fix = true
-
-[tool.ruff.lint]
-select = [
-    "E",  # all pyflakes rules
-    "F",  # all pycodestyle rules
-    "I",  # all isort rules
-    "TID251",  # banned imports, see below
-    # "PLC0415",  # disallow imports outside module top-level scope
+exclude = [
+    "*_scratch.py",
 ]
-unfixable = [
-    "F401",  # unused imports
-]
-
-[tool.ruff.lint.flake8-tidy-imports.banned-api]
-"typing.Callable".msg = "Use `collections.abc.Callable` instead of `typing.Callable`"
-"typing.DefaultDict".msg = "Use `collections.defaultdict` instead of `typing.DefaultDict`"
-"typing.Dict".msg = "Use the standard library `dict` instead of `typing.Dict`"
-"typing.Iterable".msg = "Use `collections.abc.Iterable` instead of `typing.Iterable`"
-"typing.Iterator".msg = "Use `collections.abc.Iterator` instead of `typing.Iterator`"
-"typing.List".msg = "Use the standard library `list` instead of `typing.List`"
-"typing.Optional".msg = "Use the standard library `| None` syntax instead of `typing.Optional`"
-"typing.Sequence".msg = "Use `collections.abc.Sequence` instead of `typing.Sequence`"
-"typing.Set".msg = "Use the standard library `set` instead of `typing.Set`"
-"typing.Tuple".msg = "Use the standard library `tuple` instead of `typing.Tuple`"
-"typing.Type".msg = "Use the standard library `type` instead of `typing.Type`"
-"typing.Union".msg = "Use the standard library `|` syntax instead of `typing.Union`"
-"typing_extensions.Self".msg = "Use `typing.Self` instead of `typing_extensions.Self`"
-
-[tool.mypy]
-plugins = ["numpy.typing.mypy_plugin"]
-disallow_untyped_defs = true
-warn_return_any = true
-local_partial_types = true
-
-# Third-party libraries without stubs
-[[tool.mypy.overrides]]
-module = [
-    "pyqtgraph",
-    "PySpin",
-    "scipy.*",
-]
-follow_imports = "silent"
-ignore_missing_imports = true

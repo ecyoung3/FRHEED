@@ -1,0 +1,18 @@
+# Pytest 9+ native TOML configuration for FRHEED.
+
+[pytest]
+minversion = "9.0"  # Native `pytest.toml` support requires pytest 9.0+
+
+testpaths = [
+    "tests",  # Default test discovery root
+]
+
+addopts = [
+    "-ra",              # Show extra summary info for skipped/xfailed/failed tests
+    "--strict-markers", # Fail on unregistered `@pytest.mark.*` decorators
+    "--strict-config",  # Fail on invalid configuration keys
+]
+
+markers = [
+    "hardware: tests requiring physical camera hardware (deselect with `-m 'not hardware'`)",
+]
