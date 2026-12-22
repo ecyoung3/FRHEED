@@ -292,35 +292,18 @@ name = "frheed"
 version = "0.0.3"
 source = { editable = "." }
 dependencies = [
+    { name = "attrs" },
+    { name = "matplotlib" },
     { name = "numpy" },
+    { name = "opencv-python" },
     { name = "platformdirs" },
+    { name = "pyqt6" },
+    { name = "pyqtgraph" },
     { name = "scipy" },
-]
-
-[package.optional-dependencies]
-all = [
-    { name = "attrs" },
-    { name = "matplotlib" },
-    { name = "opencv-python" },
-    { name = "pyqt6" },
-    { name = "pyqtgraph" },
-]
-gui = [
-    { name = "attrs" },
-    { name = "matplotlib" },
-    { name = "opencv-python" },
-    { name = "pyqt6" },
-    { name = "pyqtgraph" },
-]
-usb = [
-    { name = "opencv-python" },
 ]
 
 [package.dev-dependencies]
 dev = [
-    { name = "attrs" },
-    { name = "matplotlib" },
-    { name = "opencv-python" },
     { name = "pyrefly" },
     { name = "pytest" },
     { name = "pytest-cov" },
@@ -329,24 +312,18 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "attrs", marker = "extra == 'gui'", specifier = ">=24.2" },
-    { name = "frheed", extras = ["gui", "usb"], marker = "extra == 'all'" },
-    { name = "matplotlib", marker = "extra == 'gui'", specifier = ">=3.9" },
+    { name = "attrs", specifier = ">=24.2" },
+    { name = "matplotlib", specifier = ">=3.9" },
     { name = "numpy", specifier = ">=2.0" },
-    { name = "opencv-python", marker = "extra == 'gui'", specifier = ">=4.10" },
-    { name = "opencv-python", marker = "extra == 'usb'", specifier = ">=4.10" },
+    { name = "opencv-python", specifier = ">=4.10" },
     { name = "platformdirs", specifier = ">=4.3" },
-    { name = "pyqt6", marker = "extra == 'gui'", specifier = ">=6.7" },
-    { name = "pyqtgraph", marker = "extra == 'gui'", specifier = ">=0.13.7" },
+    { name = "pyqt6", specifier = ">=6.8" },
+    { name = "pyqtgraph", specifier = ">=0.13.7" },
     { name = "scipy", specifier = ">=1.14" },
 ]
-provides-extras = ["usb", "gui", "all"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "attrs", specifier = ">=24.2" },
-    { name = "matplotlib", specifier = ">=3.9" },
-    { name = "opencv-python", specifier = ">=4.10" },
     { name = "pyrefly", specifier = ">=0.15" },
     { name = "pytest", specifier = ">=9.0" },
     { name = "pytest-cov", specifier = ">=6.0" },

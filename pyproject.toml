@@ -6,7 +6,8 @@ build-backend = "uv_build"
 name = "FRHEED"
 version = "0.0.3"
 description = "A GUI for real-time RHEED analysis."
-license = { file = "LICENSE" }
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 authors = [
     { name = "Elliot Young", email = "elliot.young1996@gmail.com" },
@@ -23,27 +24,16 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
-    "License :: OSI Approved :: GNU Affero General Public License v3",
 ]
 dependencies = [
-    "numpy>=2.0",
-    "scipy>=1.14",
-    "platformdirs>=4.3",
-]
-
-[project.optional-dependencies]
-usb = [
-    "opencv-python>=4.10",
-]
-gui = [
-    "PyQt6>=6.7",
-    "pyqtgraph>=0.13.7",
-    "matplotlib>=3.9",
     "attrs>=24.2",
+    "matplotlib>=3.9",
+    "numpy>=2.0",
     "opencv-python>=4.10",
-]
-all = [
-    "FRHEED[gui,usb]",
+    "platformdirs>=4.3",
+    "PyQt6>=6.8",
+    "pyqtgraph>=0.13.7",
+    "scipy>=1.14",
 ]
 
 [dependency-groups]
@@ -52,9 +42,6 @@ dev = [
     "pytest-cov>=6.0",
     "ruff>=0.11",
     "pyrefly>=0.15",
-    "opencv-python>=4.10",
-    "attrs>=24.2",
-    "matplotlib>=3.9",
 ]
 
 [project.urls]

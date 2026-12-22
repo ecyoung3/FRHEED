@@ -9,7 +9,7 @@ is pinned in [`.python-version`](../.python-version) (`3.14`, supporting `>=3.12
 
 ```text
 FRHEED/
-├── pyproject.toml           # Package metadata, version, dependency groups/extras, uv_build
+├── pyproject.toml           # Package metadata, version, dependencies, uv_build
 ├── uv.lock                  # Committed lockfile managed by uv
 ├── .python-version          # Default local Python version (3.14)
 ├── ruff.toml                # Ruff formatter and strict Google-style lint rules
@@ -29,16 +29,14 @@ FRHEED/
 
 ## Dependencies and Where to Put Packages
 
-Dependencies are split in [`pyproject.toml`](../pyproject.toml) so headless analysis and CI never
-require GUI or camera-vendor binaries:
+Runtime packages—including the GUI stack—are required dependencies in
+[`pyproject.toml`](../pyproject.toml), while `src/frheed/core/` stays decoupled from Qt and camera
+SDKs so analysis logic remains headlessly testable:
 
 | Section in `pyproject.toml` | Purpose | Rules |
 | :--- | :--- | :--- |
-| `[project].dependencies` | Headless runtime core (`numpy`, `scipy`, `platformdirs`) | Keep minimal; **no** Qt, OpenCV, or hardware SDK packages. |
-| `[project.optional-dependencies].usb` | Generic USB camera capture (`opencv-python`) | Lazy-imported by camera backends. |
-| `[project.optional-dependencies].gui` | Desktop UI stack (`PyQt6`, `pyqtgraph`, `matplotlib`, `attrs`, `opencv-python`) | UI layer only; never imported by `frheed.core`. |
-| `[project.optional-dependencies].all` | Combined `gui` + `usb` extras | Convenience install for full desktop setups. |
-| `[dependency-groups].dev` | Test, lint, and type-check tools (`pytest`, `pytest-cov`, `ruff`, `pyrefly`, etc.) | Installed automatically by `uv sync`. Do not add `uv` itself here. |
+| `[project].dependencies` | Runtime core, GUI, and USB capture (`numpy`, `scipy`, `platformdirs`, `PyQt6`, `pyqtgraph`, `matplotlib`, `attrs`, `opencv-python`) | Required for the desktop application. Keep Qt/UI imports out of `frheed.core` and avoid camera-vendor binaries here. |
+| `[dependency-groups].dev` | Test, lint, and type-check tools (`pytest`, `pytest-cov`, `ruff`, `pyrefly`) | Installed automatically by `uv sync`. Do not add `uv` itself here. |
 
 **FLIR / Spinnaker cameras:** Do not add `PySpin` as a Python dependency. `PySpin` wheels lag new
 Python releases; FLIR cameras are supported via runtime `ctypes` bindings against the system

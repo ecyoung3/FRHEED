@@ -14,8 +14,7 @@ codebase cross-platform for Linux and macOS.
 Python `>=3.12` is supported (`.python-version` defaults to `3.14`). From the repository root:
 
 ```console
-uv sync                  # headless core + dev tools (editable install)
-uv sync --extra all      # include optional gui (PyQt6/pyqtgraph) and usb (OpenCV) extras
+uv sync                  # installs runtime + GUI dependencies and dev tools (editable install)
 ```
 
 After editing dependencies in `pyproject.toml`, update [`uv.lock`](uv.lock) with `uv lock` (or
