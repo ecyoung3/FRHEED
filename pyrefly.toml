@@ -1,0 +1,49 @@
+# Pyrefly static type-checking configuration for FRHEED.
+
+# Directories checked by `pyrefly check`
+project-includes = [
+    "src/frheed/cameras",
+    "tests",
+]
+
+# Legacy / deprecated modules excluded during migration
+project-excludes = [
+    "**/__pycache__/**",
+    "src/frheed/widgets/**",
+    "src/frheed/cameras/flir/**",
+    "src/frheed/cameras/usb/**",
+]
+
+# Resolve first-party `frheed` imports from the `src/` layout
+search-path = ["src"]
+
+# Minimum supported Python version for type semantics
+python-version = "3.12"
+
+# Type-check function bodies even if annotations are omitted and infer return types
+untyped-def-behavior = "check-and-infer-return-type"
+
+# Optional or unstubbed third-party packages
+ignore-missing-imports = [
+    "PyQt6.*",
+    "PySpin",
+    "cv2",
+    "pyqtgraph",
+    "pyqtgraph.*",
+    "scipy.*",
+]
+
+[errors]
+# Enforce strict static typing diagnostics
+missing-import = "error"          # Fail on unresolved imports outside ignore-missing-imports
+missing-attribute = "error"       # Fail on attribute access missing from declared type
+bad-assignment = "error"          # Fail on incompatible variable/attribute assignments
+bad-argument-type = "error"       # Fail on incompatible function argument types
+bad-return = "error"              # Fail on return values incompatible with return annotation
+bad-override = "error"            # Fail on Liskov-violating method overrides
+invalid-argument = "error"        # Fail on unexpected or missing call arguments
+not-callable = "error"            # Fail on calling non-callable values
+unsupported-operation = "error"   # Fail on invalid operator usage
+unbound-name = "error"            # Fail on possibly-undefined local variables
+redundant-cast = "error"          # Flag unnecessary `typing.cast(...)` calls
+unused-ignore = "error"           # Flag stale `# type: ignore` / `# pyrefly: ignore` comments

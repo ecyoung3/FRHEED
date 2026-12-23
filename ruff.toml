@@ -1,0 +1,104 @@
+# Ruff configuration for FRHEED (Google Python Style Guide + strict typing/linting).
+
+target-version = "py312"  # Minimum supported Python syntax version
+line-length = 100         # Max line length for formatter and linter
+fix = false               # Require explicit `--fix` on CLI to modify files
+
+extend-exclude = [
+    "README.md",               # Skip Markdown files during formatting
+    "src/frheed/widgets",      # Legacy PyQt5-era widgets (deprecated)
+    "src/frheed/cameras/flir", # Legacy PySpin wrapper (deprecated)
+    "src/frheed/cameras/usb",  # Legacy OpenCV wrapper (deprecated)
+]
+
+[lint]
+select = [
+    "A",       # flake8-builtins: prevent shadowing Python built-in names
+    "ANN",     # flake8-annotations: require type annotations on functions/methods
+    "ARG",     # flake8-unused-arguments: flag unused function and method parameters
+    "B",       # flake8-bugbear: catch common bugs and design pitfalls
+    "BLE001",  # flake8-blind-except: disallow overly broad `except Exception` catches
+    "C4",      # flake8-comprehensions: encourage cleaner list/dict/set comprehensions
+    "D",       # pydocstyle: enforce Google-style docstrings (see [lint.pydocstyle])
+    "E",       # pycodestyle: standard PEP 8 style errors
+    "F",       # Pyflakes: undefined names, unused imports/variables, logic errors
+    "FBT",     # flake8-boolean-trap: require keyword-only boolean parameters
+    "G",       # flake8-logging-format: require lazy `%s` formatting in logging calls
+    "I",       # isort: deterministic import grouping and alphabetical sorting
+    "ICN",     # flake8-import-conventions: standard scientific aliases (e.g., `import numpy as np`)
+    "LOG",     # flake8-logging: proper `logging` API usage
+    "N",       # pep8-naming: Google/PEP 8 naming (CapWords classes, snake_case funcs, UPPER constants)
+    "NPY",     # NumPy-specific rules: modernize legacy NumPy APIs (e.g., Generator RNG)
+    "PERF",    # Perflint: flag avoidable performance anti-patterns in loops
+    "PLC0415", # pylint: require imports at module top level (Google Style Guide §2.2)
+    "PT",      # flake8-pytest-style: consistent pytest fixtures, marks, and assertions
+    "PTH",     # flake8-use-pathlib: prefer `pathlib.Path` over `os.path`
+    "RUF",     # Ruff-specific rules: modern Python idioms and subtle bug checks
+    "SIM",     # flake8-simplify: simplify verbose conditionals and control flow
+    "SLF001",  # flake8-self: prevent accessing private `_attr` members on other objects
+    "T20",     # flake8-print: disallow `print()` in library code (use `logging`)
+    "TC",      # flake8-type-checking: move type-only imports into `if TYPE_CHECKING:` blocks
+    "TD001",   # flake8-todos: use standard `TODO` tag rather than variants
+    "TD002",   # flake8-todos: require author on TODO comments (`TODO(user): ...`)
+    "TID251",  # flake8-tidy-imports: ban legacy `typing.*` aliases (see banned-api below)
+    "UP",      # pyupgrade: upgrade syntax to modern Python 3.12+ idioms
+]
+
+ignore = [
+    "ANN401",  # Allow `typing.Any` where ctypes / generic wrappers require it
+    "D100",    # Skip mandatory top-of-file module docstrings where unnecessary
+    "D104",    # Skip mandatory docstrings in empty/re-export `__init__.py` files
+    "D105",    # Skip docstrings on standard magic methods (`__repr__`, `__enter__`, etc.)
+    "D107",    # Document constructor args on the class docstring (Google Style Guide)
+    "RUF001",  # Allow scientific/crystallography Unicode in strings (e.g., α-GaN, ×, µ)
+    "RUF002",  # Allow scientific/crystallography Unicode in docstrings
+    "RUF003",  # Allow scientific/crystallography Unicode in comments
+]
+
+unfixable = [
+    "F401",    # Do not auto-delete unused imports during unfinished edits
+]
+
+[lint.pydocstyle]
+convention = "google"  # Enforce Google-style docstrings (`Args:`, `Returns:`, `Raises:`)
+
+[lint.flake8-tidy-imports.banned-api]
+"typing.Callable".msg = "Use `collections.abc.Callable` instead of `typing.Callable`"
+"typing.DefaultDict".msg = "Use `collections.defaultdict` instead of `typing.DefaultDict`"
+"typing.Dict".msg = "Use the standard library `dict` instead of `typing.Dict`"
+"typing.Iterable".msg = "Use `collections.abc.Iterable` instead of `typing.Iterable`"
+"typing.Iterator".msg = "Use `collections.abc.Iterator` instead of `typing.Iterator`"
+"typing.List".msg = "Use the standard library `list` instead of `typing.List`"
+"typing.Optional".msg = "Use the standard library `| None` syntax instead of `typing.Optional`"
+"typing.Sequence".msg = "Use `collections.abc.Sequence` instead of `typing.Sequence`"
+"typing.Set".msg = "Use the standard library `set` instead of `typing.Set`"
+"typing.Tuple".msg = "Use the standard library `tuple` instead of `typing.Tuple`"
+"typing.Type".msg = "Use the standard library `type` instead of `typing.Type`"
+"typing.Union".msg = "Use the standard library `|` syntax instead of `typing.Union`"
+"typing_extensions.Self".msg = "Use `typing.Self` instead of `typing_extensions.Self`"
+
+[lint.per-file-ignores]
+"src/**/*.py" = [
+    "PT",      # Pytest style rules apply only under `tests/`
+]
+"tests/**/*.py" = [
+    "ARG",     # Test fixtures and mock callbacks frequently accept unused arguments
+    "D",       # Do not require Google docstrings on every unit test function
+    "FBT",     # Allow positional booleans in parameterized test helpers
+    "PLC0415", # Allow scoped imports inside tests (e.g., import-isolation tests)
+    "SLF001",  # Allow unit tests to inspect internal state when verifying invariants
+    "T20",     # Allow diagnostic prints inside tests
+]
+"src/frheed/ui/*.py" = [
+    "A", "ANN", "ARG", "B", "BLE001", "C4", "D", "FBT", "LOG", "N", "PERF", "PLC0415", "PTH", "SIM", "SLF001", "TC", "TD002",
+]  # WIP Qt6 UI rewrite; enforce strict rules once UI decoupling begins
+"scripts/install_whl.py" = ["D", "FBT", "LOG"]  # Legacy wheel installer script
+"src/frheed/gui.py" = ["D", "LOG", "N"]         # Legacy PyQt entry point
+"src/frheed/settings.py" = ["D"]                # Legacy PyQt style setting
+"src/frheed/calcs.py" = ["D", "NPY", "SIM", "TC"]  # Replaced/refactored in core DSP PR
+"src/frheed/cameras/__init__.py" = ["D"]           # Replaced/refactored in camera bindings PR
+"src/frheed/constants.py" = ["D", "PTH"]           # Replaced/refactored in core DSP PR
+"src/frheed/image_processing.py" = ["D", "FBT", "RUF059", "T20"]  # Refactored in core DSP PR
+"src/frheed/image_util.py" = ["D", "TC"]           # Refactored in core DSP PR
+"src/frheed/materials.py" = ["D"]                  # Refactored in core DSP PR
+"src/frheed/utils.py" = ["A", "ANN", "D", "FBT", "NPY002", "PLC0415", "PTH", "SIM108", "TC", "TD002", "UP015"]  # Refactored in core DSP PR
