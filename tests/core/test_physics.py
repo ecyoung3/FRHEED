@@ -1,23 +1,11 @@
 """Unit tests for ``frheed.core.physics``."""
 
-from __future__ import annotations
-
 import math
 
+import numpy as np
 import pytest
 
-from frheed.core.physics import (
-    camera_constant,
-    electron_wavelength_angstrom,
-    electron_wavevector_inv_angstrom,
-    in_plane_strain,
-    lattice_mismatch,
-    lattice_spacing_from_streaks,
-    refracted_angle_deg,
-    strain_relaxation,
-    surface_correlation_length_angstrom,
-    ternary_composition_from_rates,
-)
+from frheed.core import physics
 
 
 @pytest.mark.parametrize(
@@ -37,9 +25,9 @@ def test_electron_wavelength_and_wavevector_codata_anchors(
     expected_nonrel: float,
     expected_k: float,
 ) -> None:
-    lam_rel = electron_wavelength_angstrom(voltage_kv, relativistic=True)
-    lam_nonrel = electron_wavelength_angstrom(voltage_kv, relativistic=False)
-    k_rel = electron_wavevector_inv_angstrom(voltage_kv, relativistic=True)
+    lam_rel = physics.electron_wavelength_angstrom(voltage_kv, relativistic=True)
+    lam_nonrel = physics.electron_wavelength_angstrom(voltage_kv, relativistic=False)
+    k_rel = physics.electron_wavevector_inv_angstrom(voltage_kv, relativistic=True)
 
     assert lam_rel == pytest.approx(expected_rel, abs=1e-5)
     assert lam_nonrel == pytest.approx(expected_nonrel, abs=1e-5)
@@ -47,95 +35,83 @@ def test_electron_wavelength_and_wavevector_codata_anchors(
     assert lam_nonrel > lam_rel
 
 
-@pytest.mark.parametrize("bad_v", [0.0, -15.0, float("nan"), float("inf")])
+@pytest.mark.parametrize("bad_v", [0.0, -15.0, np.nan, np.inf])
 def test_electron_wavelength_rejects_invalid_voltage(bad_v: float) -> None:
     with pytest.raises(ValueError, match="voltage_kv"):
-        electron_wavelength_angstrom(bad_v)
+        physics.electron_wavelength_angstrom(bad_v)
 
 
 def test_refracted_angle_matches_small_angle_and_limits() -> None:
-    # Zero inner potential => no refraction
-    assert refracted_angle_deg(1.5, 15.0, 0.0) == pytest.approx(1.5, abs=1e-12)
+    assert physics.refracted_angle_deg(1.5, 15.0, 0.0) == pytest.approx(1.5, abs=1e-12)
 
-    # GaAs V0 = 14.5 eV at 15 kV, theta_i = 1.5 deg
-    theta_int = refracted_angle_deg(1.5, 15.0, 14.5)
+    theta_int = physics.refracted_angle_deg(1.5, 15.0, 14.5)
     small_angle = math.degrees(math.sqrt(math.radians(1.5) ** 2 + 14.5 / 15000.0))
     assert theta_int > 1.5
     assert theta_int == pytest.approx(small_angle, rel=1e-3)
 
-    # Zero grazing incidence still refracts to finite critical internal angle
-    critical = refracted_angle_deg(0.0, 15.0, 14.5)
+    critical = physics.refracted_angle_deg(0.0, 15.0, 14.5)
     assert critical == pytest.approx(math.degrees(math.sqrt(14.5 / 15000.0)), rel=1e-3)
 
     with pytest.raises(ValueError, match="incidence_deg"):
-        refracted_angle_deg(-1.0, 15.0, 14.5)
+        physics.refracted_angle_deg(-1.0, 15.0, 14.5)
     with pytest.raises(ValueError, match="incidence_deg"):
-        refracted_angle_deg(95.0, 15.0, 14.5)
+        physics.refracted_angle_deg(95.0, 15.0, 14.5)
     with pytest.raises(ValueError, match="inner_potential_ev"):
-        refracted_angle_deg(1.5, 15.0, -5.0)
+        physics.refracted_angle_deg(1.5, 15.0, -5.0)
 
 
 def test_camera_constant_and_lattice_spacing_roundtrip() -> None:
-    # GaAs(001) [110] row spacing d_perp = 3.99749 A, measured S = 120 px
-    k_const = camera_constant(120.0, 3.99749)
+    k_const = physics.camera_constant(120.0, 3.99749)
     assert k_const == pytest.approx(479.6988)
-    assert lattice_spacing_from_streaks(120.0, k_const) == pytest.approx(3.99749)
+    assert physics.lattice_spacing_from_streaks(120.0, k_const) == pytest.approx(3.99749)
 
-    # Larger lattice constant (InAs) produces smaller streak spacing
-    d_inas = lattice_spacing_from_streaks(112.0, k_const)
+    d_inas = physics.lattice_spacing_from_streaks(112.0, k_const)
     assert d_inas > 3.99749
 
     with pytest.raises(ValueError, match="streak_spacing_px"):
-        camera_constant(0.0, 4.0)
+        physics.camera_constant(0.0, 4.0)
     with pytest.raises(ValueError, match="streak_spacing_px"):
-        lattice_spacing_from_streaks(-10.0, k_const)
+        physics.lattice_spacing_from_streaks(-10.0, k_const)
 
 
 def test_strain_mismatch_and_relaxation() -> None:
-    a_sub = 5.65330  # GaAs
-    a_bulk = 6.0583  # InAs
+    a_sub = 5.65330
+    a_bulk = 6.0583
 
-    mismatch = lattice_mismatch(a_bulk, a_sub)
+    mismatch = physics.lattice_mismatch(a_bulk, a_sub)
     assert mismatch == pytest.approx((a_bulk - a_sub) / a_sub)
     assert mismatch > 0.07
 
-    # Pseudomorphic (a_parallel == a_sub): compressive strain, R = 0
-    assert in_plane_strain(a_sub, a_bulk) < 0.0
-    assert strain_relaxation(a_sub, a_sub, a_bulk) == pytest.approx(0.0)
+    assert physics.in_plane_strain(a_sub, a_bulk) < 0
+    assert physics.strain_relaxation(a_sub, a_sub, a_bulk) == pytest.approx(0.0)
 
-    # Fully relaxed (a_parallel == a_bulk): zero strain, R = 1
-    assert in_plane_strain(a_bulk, a_bulk) == pytest.approx(0.0)
-    assert strain_relaxation(a_bulk, a_sub, a_bulk) == pytest.approx(1.0)
+    assert physics.in_plane_strain(a_bulk, a_bulk) == pytest.approx(0.0)
+    assert physics.strain_relaxation(a_bulk, a_sub, a_bulk) == pytest.approx(1.0)
 
-    # Half-relaxed film: R = 0.5
     a_mid = 0.5 * (a_sub + a_bulk)
-    assert strain_relaxation(a_mid, a_sub, a_bulk) == pytest.approx(0.5)
+    assert physics.strain_relaxation(a_mid, a_sub, a_bulk) == pytest.approx(0.5)
 
-    # Undefined for lattice-matched (zero mismatch)
     with pytest.raises(ValueError, match="zero mismatch"):
-        strain_relaxation(a_sub, a_sub, a_sub)
+        physics.strain_relaxation(a_sub, a_sub, a_sub)
 
 
 def test_surface_correlation_length_and_deconvolution() -> None:
-    k_const = 480.0  # px * A
-    # No instrumental broadening: xi = K / FWHM
-    assert surface_correlation_length_angstrom(5.0, k_const, 0.0) == pytest.approx(96.0)
-    # 3-4-5 right triangle deconvolution: sqrt(5^2 - 3^2) = 4 -> xi = 120 A
-    assert surface_correlation_length_angstrom(5.0, k_const, 3.0) == pytest.approx(120.0)
+    k_const = 480.0
+    assert physics.surface_correlation_length_angstrom(5.0, k_const, 0.0) == pytest.approx(96.0)
+    assert physics.surface_correlation_length_angstrom(5.0, k_const, 3.0) == pytest.approx(120.0)
 
     with pytest.raises(ValueError, match="instrument_fwhm_px"):
-        surface_correlation_length_angstrom(3.0, k_const, 3.0)
+        physics.surface_correlation_length_angstrom(3.0, k_const, 3.0)
     with pytest.raises(ValueError, match="instrument_fwhm_px"):
-        surface_correlation_length_angstrom(2.5, k_const, 3.0)
+        physics.surface_correlation_length_angstrom(2.5, k_const, 3.0)
 
 
 def test_ternary_composition_from_rates() -> None:
-    # Al_0.3 Ga_0.7 As: R_GaAs = 0.7 ML/s, R_AlGaAs = 1.0 ML/s -> x = 0.3
-    assert ternary_composition_from_rates(1.0, 0.7) == pytest.approx(0.3)
-    assert ternary_composition_from_rates(1.0, 1.0) == pytest.approx(0.0)
-    assert ternary_composition_from_rates(1.0, 0.0) == pytest.approx(1.0)
+    assert physics.ternary_composition_from_rates(1.0, 0.7) == pytest.approx(0.3)
+    assert physics.ternary_composition_from_rates(1.0, 1.0) == pytest.approx(0.0)
+    assert physics.ternary_composition_from_rates(1.0, 0.0) == pytest.approx(1.0)
 
     with pytest.raises(ValueError, match="cannot exceed"):
-        ternary_composition_from_rates(0.7, 1.0)
+        physics.ternary_composition_from_rates(0.7, 1.0)
     with pytest.raises(ValueError, match="r_alloy"):
-        ternary_composition_from_rates(0.0, 0.0)
+        physics.ternary_composition_from_rates(0.0, 0.0)

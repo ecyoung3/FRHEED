@@ -1,15 +1,16 @@
-"""Pure-NumPy image utilities and cached colormap LUT application.
+"""Image shape, grayscale conversion, normalization, and cached colormap LUT utilities."""
 
-Zero Qt, OpenCV, or Matplotlib dependencies.
-"""
-
-from __future__ import annotations
-
-from functools import lru_cache
+import functools
 from typing import Any
 
 import numpy as np
 import numpy.typing as npt
+
+# ITU-R BT.601 luma weights (Y' = 0.299 R + 0.587 G + 0.114 B), matching OpenCV
+# cv2.COLOR_RGB2GRAY and cv2.COLOR_BGR2GRAY.
+_BT601_R: float = 0.299
+_BT601_G: float = 0.587
+_BT601_B: float = 0.114
 
 # Anchor RGB tuples (0..255) evenly spaced along [0, 1] for built-in colormaps.
 # Derived from Matplotlib's standard perceptually uniform and diverging maps.
@@ -122,7 +123,13 @@ _COLORMAP_ALIASES: dict[str, str] = {
 
 
 def get_image_shape(image: npt.NDArray[Any]) -> tuple[int, int, int]:
-    """Return ``(height, width, channels)`` for a 2D or 3D image array.
+    """Return ``(height, width, channels)`` in pixels for a 2D or 3D image array.
+
+    Args:
+        image: 2D monochrome or 3D multi-channel image array.
+
+    Returns:
+        Tuple ``(height, width, channels)`` with ``channels == 1`` for 2D arrays.
 
     Raises:
         TypeError: If the array does not have 2 or 3 dimensions.
@@ -137,11 +144,21 @@ def get_image_shape(image: npt.NDArray[Any]) -> tuple[int, int, int]:
 
 
 def to_grayscale(array: npt.NDArray[Any], *, bgr: bool = False) -> npt.NDArray[Any]:
-    """Convert an image array to 2D monochrome intensity without OpenCV.
+    """Convert an image array to 2D monochrome intensity using ITU-R BT.601 luma weights.
 
-    Supports 2D monochrome arrays (returned unchanged), 3D single-channel arrays,
-    and 3- or 4-channel RGB/RGBA (or BGR when ``bgr=True``) arrays using ITU-R BT.601
-    luminance weights (0.299 R + 0.587 G + 0.114 B).
+    Supports 2D monochrome arrays (returned unchanged), 3D single-channel arrays, and
+    3- or 4-channel RGB/RGBA (or BGR when ``bgr=True``) arrays.
+
+    Args:
+        array: Input 2D or 3D image array.
+        bgr: If True, interpret 3/4-channel input as BGR(A) rather than RGB(A).
+
+    Returns:
+        2D monochrome array preserving the input dtype.
+
+    Raises:
+        TypeError: If ``array`` does not have 2 or 3 dimensions.
+        ValueError: If a 3D array does not have 1, 3, or 4 channels.
     """
     _height, _width, channels = get_image_shape(array)
     if array.ndim == 2:
@@ -155,9 +172,9 @@ def to_grayscale(array: npt.NDArray[Any], *, bgr: bool = False) -> npt.NDArray[A
 
     f_arr = array.astype(np.float64, copy=False)
     if bgr:
-        gray = 0.114 * f_arr[:, :, 0] + 0.587 * f_arr[:, :, 1] + 0.299 * f_arr[:, :, 2]
+        gray = _BT601_B * f_arr[:, :, 0] + _BT601_G * f_arr[:, :, 1] + _BT601_R * f_arr[:, :, 2]
     else:
-        gray = 0.299 * f_arr[:, :, 0] + 0.587 * f_arr[:, :, 1] + 0.114 * f_arr[:, :, 2]
+        gray = _BT601_R * f_arr[:, :, 0] + _BT601_G * f_arr[:, :, 1] + _BT601_B * f_arr[:, :, 2]
 
     if np.issubdtype(array.dtype, np.integer):
         info = np.iinfo(array.dtype)
@@ -178,6 +195,14 @@ def normalize_uint8(
     Safe on empty, constant, all-zero, and non-finite arrays. When ``arr`` is already
     ``uint8`` and neither ``min_val`` nor ``max_val`` is specified, a copy of ``arr``
     is returned unchanged.
+
+    Args:
+        arr: Input numeric array of any shape.
+        min_val: Optional lower bound mapped to ``0``; defaults to minimum finite value.
+        max_val: Optional upper bound mapped to ``255``; defaults to maximum finite value.
+
+    Returns:
+        Normalized ``uint8`` array with the same shape as ``arr``.
     """
     if arr.size == 0:
         return np.empty(arr.shape, dtype=np.uint8)
@@ -190,26 +215,37 @@ def normalize_uint8(
     if not np.any(finite_mask):
         return np.zeros(arr.shape, dtype=np.uint8)
 
-    lo = float(np.min(work[finite_mask])) if min_val is None else float(min_val)
-    hi = float(np.max(work[finite_mask])) if max_val is None else float(max_val)
+    lo = np.min(work[finite_mask]) if min_val is None else min_val
+    hi = np.max(work[finite_mask]) if max_val is None else max_val
 
     span = hi - lo
-    if not np.isfinite(span) or span <= 0.0:
+    if not np.isfinite(span) or span <= 0:
         return np.zeros(arr.shape, dtype=np.uint8)
 
     clean = np.where(finite_mask, work, lo)
-    scaled = np.clip((clean - lo) * (255.0 / span), 0.0, 255.0)
+    scaled = np.clip((clean - lo) * (255.0 / span), 0, 255)
     return np.rint(scaled).astype(np.uint8)
 
 
 def list_builtin_colormaps() -> tuple[str, ...]:
-    """Return the tuple of built-in pure-NumPy colormap names."""
+    """Return the tuple of built-in colormap names."""
     return tuple(_COLORMAP_ANCHORS.keys())
 
 
-@lru_cache(maxsize=64)
+@functools.lru_cache(maxsize=64)
 def build_colormap_lut(name: str = "viridis", *, bgr: bool = False) -> npt.NDArray[np.uint8]:
-    """Build and cache a read-only ``(256, 3)`` ``uint8`` RGB (or BGR) colormap lookup table."""
+    """Build and cache a read-only ``(256, 3)`` ``uint8`` RGB (or BGR) colormap LUT.
+
+    Args:
+        name: Built-in colormap name or alias (e.g. ``"viridis"``, ``"inferno"``, ``"gray"``).
+        bgr: If True, return BGR channel ordering instead of RGB.
+
+    Returns:
+        Read-only ``(256, 3)`` ``uint8`` lookup table.
+
+    Raises:
+        ValueError: If ``name`` is not a recognized built-in colormap.
+    """
     canonical = _COLORMAP_ALIASES.get(name, name)
     if canonical not in _COLORMAP_ANCHORS:
         raise ValueError(
@@ -217,13 +253,13 @@ def build_colormap_lut(name: str = "viridis", *, bgr: bool = False) -> npt.NDArr
         )
 
     anchors = np.asarray(_COLORMAP_ANCHORS[canonical], dtype=np.float64)
-    anchor_x = np.linspace(0.0, 255.0, anchors.shape[0], dtype=np.float64)
+    anchor_x = np.linspace(0, 255, anchors.shape[0], dtype=np.float64)
     lut_x = np.arange(256, dtype=np.float64)
 
     lut = np.empty((256, 3), dtype=np.uint8)
     for ch in range(3):
         interp = np.interp(lut_x, anchor_x, anchors[:, ch])
-        lut[:, ch] = np.clip(np.rint(interp), 0.0, 255.0).astype(np.uint8)
+        lut[:, ch] = np.clip(np.rint(interp), 0, 255).astype(np.uint8)
 
     if bgr:
         lut = lut[:, ::-1].copy()
@@ -238,15 +274,19 @@ def apply_colormap_lut(
     *,
     bgr: bool = False,
 ) -> npt.NDArray[np.uint8]:
-    """Apply a cached 256-entry colormap LUT to a 2D image via pure NumPy indexing.
+    """Apply a cached 256-entry colormap LUT to a 2D image via NumPy indexing.
 
     Args:
-        gray: 2D monochrome image (any numeric dtype; converted to uint8 if needed).
+        gray: 2D monochrome (or 3D color, converted to grayscale) image array.
         name: Built-in colormap name (e.g. ``"viridis"``, ``"inferno"``, ``"Spectral"``).
         bgr: If True, return BGR channel order instead of RGB.
 
     Returns:
         Array of shape ``(height, width, 3)`` with dtype ``uint8``.
+
+    Raises:
+        TypeError: If ``gray`` does not have 2 or 3 dimensions.
+        ValueError: If ``name`` is not a recognized built-in colormap.
     """
     if gray.ndim == 3:
         gray = to_grayscale(gray)

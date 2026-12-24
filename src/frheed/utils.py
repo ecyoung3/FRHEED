@@ -1,30 +1,29 @@
-"""General utility functions for FRHEED."""
-
-from __future__ import annotations
+"""General GUI and legacy settings utility functions for FRHEED."""
 
 import json
+import pathlib
 import sys
-from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import numpy as np
+import numpy.typing as npt
+from PyQt6 import QtCore, QtGui, QtWidgets
 
-from frheed.constants import CONFIG_DIR, ICONS_DIR
-from frheed.core.config import load_legacy_json_config
-from frheed.core.formatting import snip_arrays, unit_string
+from frheed import constants, settings
+from frheed.core import config, formatting
 
-if TYPE_CHECKING:
-    from numpy.typing import NDArray
-    from PyQt6.QtCore import QCoreApplication
-    from PyQt6.QtGui import QColor, QIcon, QPen
-    from PyQt6.QtWidgets import QApplication, QWidget
+snip_lists = formatting.snip_arrays
+unit_string = formatting.unit_string
 
 
-def fit_screen(widget: QWidget, scale: float = 0.5) -> None:
-    """Fit a widget in the center of the primary screen."""
-    from PyQt6.QtWidgets import QApplication as _QApplication  # noqa: PLC0415
+def fit_screen(widget: QtWidgets.QWidget, scale: float = 0.5) -> None:
+    """Resize and center a widget on the primary screen.
 
-    screen = widget.screen() or _QApplication.primaryScreen()
+    Args:
+        widget: Target Qt widget.
+        scale: Fraction of the available screen width and height to occupy.
+    """
+    screen = widget.screen() or QtWidgets.QApplication.primaryScreen()
     if screen is None:
         return
 
@@ -38,29 +37,40 @@ def fit_screen(widget: QWidget, scale: float = 0.5) -> None:
     widget.move(dx, dy)
 
 
-def get_icon(name: str) -> QIcon:
-    """Get the icon with the given name from the icons directory as a ``QIcon``."""
-    from PyQt6.QtGui import QIcon as _QIcon  # noqa: PLC0415
+def get_icon(name: str) -> QtGui.QIcon:
+    """Load an icon from the packaged icons directory as a ``QIcon``.
 
-    return _QIcon(str(Path(ICONS_DIR) / f"{name}.ico"))
+    Args:
+        name: Icon filename stem without ``.ico`` extension.
+
+    Returns:
+        Loaded ``QtGui.QIcon``.
+    """
+    return QtGui.QIcon(str(pathlib.Path(constants.ICONS_DIR) / f"{name}.ico"))
 
 
 def test_widget(
     widget_class: type[Any],
-    block: bool = False,  # noqa: FBT001, FBT002 - legacy public signature
+    *,
+    block: bool = False,
     **kwargs: Any,
-) -> tuple[QWidget, QApplication | QCoreApplication]:
-    """Instantiate a widget class and optionally run a blocking Qt event loop."""
-    from PyQt6.QtWidgets import QApplication as _QApplication  # noqa: PLC0415
+) -> tuple[QtWidgets.QWidget, QtWidgets.QApplication | QtCore.QCoreApplication]:
+    """Instantiate a widget class and optionally run a blocking Qt event loop.
 
-    from frheed import settings  # noqa: PLC0415
+    Args:
+        widget_class: ``QWidget`` subclass to instantiate.
+        block: If True, enter the Qt event loop and exit the process when closed.
+        **kwargs: Keyword arguments forwarded to ``widget_class``.
 
-    app = _QApplication.instance() or _QApplication(["FRHEED"])
-    if isinstance(app, _QApplication):
+    Returns:
+        Tuple ``(widget, app)`` for the instantiated widget and Qt application.
+    """
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(["FRHEED"])
+    if isinstance(app, QtWidgets.QApplication):
         app.setStyle(settings.APP_STYLE)
         app.lastWindowClosed.connect(app.quit)
 
-    widget: QWidget = widget_class(**kwargs)
+    widget: QtWidgets.QWidget = widget_class(**kwargs)
     widget.setWindowIcon(get_icon("FRHEED"))
     widget.setWindowTitle(widget.__class__.__name__)
     fit_screen(widget)
@@ -76,63 +86,98 @@ def save_settings(
     settings_dict: dict[str, dict[str, bool | str | float | int]],
     name: str,
 ) -> None:
-    """Save a dictionary of settings to a legacy ``.json`` file in ``CONFIG_DIR``."""
-    config_dir = Path(CONFIG_DIR)
+    """Save a dictionary of settings to a legacy ``.json`` file in ``CONFIG_DIR``.
+
+    Args:
+        settings_dict: Nested mapping of ``{group_name: {setting_name: value}}``.
+        name: Prefix for the output ``<name>_settings.json`` file.
+    """
+    config_dir = pathlib.Path(constants.CONFIG_DIR)
     config_dir.mkdir(parents=True, exist_ok=True)
-    config: dict[str, dict[str, Any]] = {}
+    serialized: dict[str, dict[str, Any]] = {}
     for group_name, setting_dict in settings_dict.items():
-        config[group_name] = {}
+        serialized[group_name] = {}
         for setting, value in setting_dict.items():
-            config[group_name][setting] = {"value": value, "type": type(value).__name__}
+            serialized[group_name][setting] = {"value": value, "type": type(value).__name__}
 
     path = config_dir / f"{name}_settings.json"
     with path.open("w", encoding="utf-8") as f:
-        json.dump(config, f, indent="\t")
+        json.dump(serialized, f, indent="\t")
 
 
 def load_settings(name: str) -> dict[str, dict[str, bool | str | float | int]]:
-    """Load a legacy ``.json`` settings file from ``CONFIG_DIR``."""
-    path = Path(CONFIG_DIR) / f"{name}_settings.json"
-    return load_legacy_json_config(path)
+    """Load a legacy ``.json`` settings file from ``CONFIG_DIR``.
+
+    Args:
+        name: Prefix of the ``<name>_settings.json`` file to load.
+
+    Returns:
+        Parsed settings dictionary.
+    """
+    path = pathlib.Path(constants.CONFIG_DIR) / f"{name}_settings.json"
+    return config.load_legacy_json_config(path)
 
 
 def sample_array(
-    w: int = 2048, h: int = 1536, channels: int = 3, dtype: str = "uint8"
-) -> NDArray[Any]:
-    """Generate a sample numpy array with the given dimensions and dtype."""
+    w: int = 2048,
+    h: int = 1536,
+    channels: int = 3,
+    dtype: str = "uint8",
+) -> npt.NDArray[Any]:
+    """Generate a random sample numpy image array.
+
+    Args:
+        w: Image width in pixels.
+        h: Image height in pixels.
+        channels: Number of channels (``1`` produces a 2D array; ``> 1`` produces 3D).
+        dtype: NumPy dtype name for the returned array.
+
+    Returns:
+        Random image array scaled to ``[0, 255)`` cast to ``dtype``.
+    """
     shape: tuple[int, ...] = (h, w, channels) if channels > 1 else (h, w)
     rng = np.random.default_rng()
     return (rng.random(shape) * 255).astype(dtype)
 
 
-def get_qcolor(color: str | tuple[int, ...] | QColor) -> QColor:
-    """Create a ``QColor`` from a name/hex string, RGB(A) tuple, or existing ``QColor``."""
-    from PyQt6.QtGui import QColor as _QColor  # noqa: PLC0415
+def get_qcolor(color: str | tuple[int, ...] | QtGui.QColor) -> QtGui.QColor:
+    """Create a ``QColor`` from a name/hex string, RGB(A) tuple, or existing ``QColor``.
 
+    Args:
+        color: Color name/hex string, integer RGB(A) tuple, or ``QtGui.QColor``.
+
+    Returns:
+        Constructed ``QtGui.QColor``.
+
+    Raises:
+        TypeError: If ``color`` is not a supported type.
+    """
     if isinstance(color, str):
-        return _QColor(color)
+        return QtGui.QColor(color)
     if isinstance(color, tuple):
-        return _QColor(*color)
-    if isinstance(color, _QColor):
+        return QtGui.QColor(*color)
+    if isinstance(color, QtGui.QColor):
         return color
     raise TypeError(f"Unsupported color type {type(color)}")
 
 
 def get_qpen(
-    color: str | tuple[int, ...] | QColor,
-    cosmetic: bool = True,  # noqa: FBT001, FBT002 - legacy public signature
-) -> QPen:
-    """Create a ``QPen`` with the specified color."""
-    from PyQt6.QtGui import QPen as _QPen  # noqa: PLC0415
+    color: str | tuple[int, ...] | QtGui.QColor,
+    *,
+    cosmetic: bool = True,
+) -> QtGui.QPen:
+    """Create a ``QPen`` with the specified color.
 
-    pen = _QPen(get_qcolor(color))
+    Args:
+        color: Pen color as name/hex string, RGB(A) tuple, or ``QtGui.QColor``.
+        cosmetic: If True, keep pen width independent of view transformations.
+
+    Returns:
+        Configured ``QtGui.QPen``.
+    """
+    pen = QtGui.QPen(get_qcolor(color))
     pen.setCosmetic(cosmetic)
     return pen
-
-
-def snip_lists(*lists: NDArray[np.float64]) -> list[NDArray[np.float64]]:
-    """Truncate arrays/lists to the shortest length (delegates to ``snip_arrays``)."""
-    return snip_arrays(*lists)
 
 
 __all__ = [

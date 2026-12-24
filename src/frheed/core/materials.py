@@ -6,15 +6,26 @@ Reference constants (300 K) are sourced from:
 - Ichimiya & Cohen (2004). Reflection High-Energy Electron Diffraction.
 """
 
-from __future__ import annotations
-
+import dataclasses
 import enum
 import math
-from dataclasses import dataclass
+import re
+from typing import Self
+
+_MILLER_INDEX_TOKEN_RE = re.compile(r"-?\d")
 
 
 class CrystalStructure(enum.Enum):
-    """Supported crystal lattice structures for MBE materials."""
+    """Supported crystal lattice structures for MBE materials.
+
+    Attributes:
+        ZINC_BLENDE: Cubic zinc blende (sphalerite) lattice.
+        WURTZITE: Hexagonal wurtzite lattice.
+        DIAMOND: Cubic diamond lattice.
+        FCC: Face-centered cubic lattice.
+        BCC: Body-centered cubic lattice.
+        PEROVSKITE: Cubic perovskite oxide lattice.
+    """
 
     ZINC_BLENDE = "Zinc blende"
     WURTZITE = "Wurtzite"
@@ -24,9 +35,96 @@ class CrystalStructure(enum.Enum):
     PEROVSKITE = "Perovskite"
 
 
-@dataclass(frozen=True, slots=True)
+@dataclasses.dataclass(frozen=True, slots=True)
+class CrystalPlane:
+    """Miller ``(hkl)`` or Miller-Bravais ``(hkil)`` crystallographic plane.
+
+    Attributes:
+        h: First Miller index.
+        k: Second Miller index.
+        l: Third Miller index (c-axis index in 4-index hexagonal notation).
+        i: Optional redundant hexagonal index satisfying ``i == -(h + k)``, or ``None``
+            for 3-index cubic notation.
+    """
+
+    h: int
+    k: int
+    l: int  # noqa: E741 - standard Miller index notation (h, k, l)
+    i: int | None = None
+
+    def __post_init__(self) -> None:
+        """Validate that the plane indices are non-zero and Miller-Bravais consistent."""
+        if self.h == 0 and self.k == 0 and self.l == 0:
+            raise ValueError("CrystalPlane indices cannot all be zero")
+        if self.i is not None and self.i != -(self.h + self.k):
+            raise ValueError(
+                f"Invalid Miller-Bravais indices ({self.h}, {self.k}, {self.i}, {self.l}): "
+                f"expected i = -(h + k) = {-(self.h + self.k)}"
+            )
+
+    @classmethod
+    def parse(cls, plane: str) -> Self:
+        """Parse a crystallographic plane string such as ``'(001)'``, ``'{111}'``, or ``'(0001)'``.
+
+        Args:
+            plane: Plane notation with optional ``()`` or ``{}`` delimiters, spaces,
+                Unicode minus signs, or combining overbars.
+
+        Returns:
+            Parsed ``CrystalPlane`` instance.
+
+        Raises:
+            ValueError: If ``plane`` cannot be parsed into 3 or 4 integer Miller indices.
+        """
+        cleaned = _normalize_index_string(plane)
+        if (cleaned.startswith("(") and cleaned.endswith(")")) or (
+            cleaned.startswith("{") and cleaned.endswith("}")
+        ):
+            cleaned = cleaned[1:-1]
+
+        if "," in cleaned:
+            raw_tokens = [tok for tok in cleaned.split(",") if tok]
+            try:
+                indices = [int(tok) for tok in raw_tokens]
+            except ValueError as exc:
+                raise ValueError(f"Invalid crystal plane specification: {plane!r}") from exc
+        else:
+            tokens = _MILLER_INDEX_TOKEN_RE.findall(cleaned)
+            if "".join(tokens) != cleaned:
+                raise ValueError(f"Invalid crystal plane specification: {plane!r}")
+            indices = [int(tok) for tok in tokens]
+
+        if len(indices) == 3:
+            return cls(h=indices[0], k=indices[1], l=indices[2])
+        if len(indices) == 4:
+            return cls(h=indices[0], k=indices[1], l=indices[3], i=indices[2])
+        raise ValueError(f"Expected 3 or 4 Miller indices in {plane!r}, got {len(indices)}")
+
+    def as_three_index(self) -> tuple[int, int, int]:
+        """Return the ``(h, k, l)`` three-index tuple."""
+        return (self.h, self.k, self.l)
+
+    def __str__(self) -> str:
+        """Format the plane as a parenthesized Miller or Miller-Bravais string."""
+        if self.i is not None:
+            return f"({self.h}{self.k}{self.i}{self.l})"
+        return f"({self.h}{self.k}{self.l})"
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
 class Material:
-    """Immutable crystallographic and electron-optics constants for a material at 300 K."""
+    """Immutable crystallographic and electron-optics constants for a material at 300 K.
+
+    Attributes:
+        name: Canonical material identifier (e.g. ``"GaAs"``, ``"GaN"``, ``"SrTiO3"``).
+        structure: Crystal lattice structure.
+        a_angstrom: Basal/cubic lattice parameter ``a`` at 300 K in Angstroms.
+        c_angstrom: Out-of-plane lattice parameter ``c`` at 300 K in Angstroms for
+            non-cubic structures (e.g. Wurtzite), or ``None``.
+        cte_per_k: Linear thermal expansion coefficient ``alpha`` near 300 K in ``K^-1``,
+            or ``None`` if unavailable.
+        inner_potential_ev: Mean inner potential ``V0`` in electron-volts, or ``None``.
+    """
 
     name: str
     structure: CrystalStructure
@@ -185,26 +283,26 @@ _MATERIAL_ALIASES: dict[str, str] = {
 
 
 def get_material(name: str) -> Material:
-    """Look up a material from ``MATERIAL_LIBRARY`` by canonical name or common alias."""
+    """Look up a material from ``MATERIAL_LIBRARY`` by canonical name or common alias.
+
+    Args:
+        name: Canonical material name (e.g. ``"GaAs"``) or alias (e.g. ``"STO"``).
+
+    Returns:
+        Matching ``Material`` entry.
+
+    Raises:
+        KeyError: If ``name`` is not present in ``MATERIAL_LIBRARY`` or ``_MATERIAL_ALIASES``.
+    """
     key = _MATERIAL_ALIASES.get(name, name)
     if key not in MATERIAL_LIBRARY:
         raise KeyError(f"Unknown material {name!r}; available: {sorted(MATERIAL_LIBRARY)}")
     return MATERIAL_LIBRARY[key]
 
 
-def _normalize_plane(plane: str) -> str:
-    cleaned = plane.strip().replace(" ", "")
-    if cleaned.startswith("(") and cleaned.endswith(")"):
-        cleaned = cleaned[1:-1]
-    if cleaned.startswith("{") and cleaned.endswith("}"):
-        cleaned = cleaned[1:-1]
-    return f"({cleaned})"
-
-
-def _normalize_azimuth(azimuth: str) -> str:
-    cleaned = azimuth.strip().replace(" ", "")
-    # Normalize Unicode minus and overbar notations (e.g. 1\u0304 -> -1)
-    cleaned = cleaned.replace("\u2212", "-").replace("\u2013", "-")
+def _normalize_index_string(text: str) -> str:
+    """Strip whitespace and convert Unicode minus signs and combining overbars to ASCII ``-``."""
+    cleaned = text.strip().replace(" ", "").replace("\u2212", "-").replace("\u2013", "-")
     result_chars: list[str] = []
     for ch in cleaned:
         if ch == "\u0304" and result_chars:
@@ -213,12 +311,20 @@ def _normalize_azimuth(azimuth: str) -> str:
             result_chars.append(prev)
         else:
             result_chars.append(ch)
-    cleaned = "".join(result_chars)
+    return "".join(result_chars)
+
+
+def _normalize_azimuth(azimuth: str) -> str:
+    cleaned = _normalize_index_string(azimuth)
     if (cleaned.startswith("[") and cleaned.endswith("]")) or (
         cleaned.startswith("<") and cleaned.endswith(">")
     ):
         cleaned = cleaned[1:-1]
     return f"[{cleaned}]"
+
+
+def _coerce_plane(plane: CrystalPlane | str) -> CrystalPlane:
+    return plane if isinstance(plane, CrystalPlane) else CrystalPlane.parse(plane)
 
 
 def lattice_constant_at_temp(
@@ -228,20 +334,43 @@ def lattice_constant_at_temp(
 ) -> float:
     """Estimate the lattice constant ``a(T)`` in Angstroms using linear thermal expansion.
 
+    Evaluates the first-order relation:
+
         a(T) = a(T_ref) * (1 + alpha * (T - T_ref))
 
-    If ``material.cte_per_k`` is None, returns ``material.a_angstrom`` unchanged.
+    Validity:
+        Appropriate as a first-order estimate across typical MBE growth temperatures
+        (~300-900 K), where ``alpha(T)`` varies gradually above the Debye temperature and
+        linear expansion matches empirical curves within ~0.05-0.1% (well within typical
+        RHEED calibration accuracy). It is **not** accurate at cryogenic temperatures
+        (``T < 200 K``, where ``alpha(T) -> 0`` and diamond/zinc-blende semiconductors can
+        exhibit slight negative CTE) and slightly underestimates expansion above ~900 K.
+
+    Args:
+        material: Target material from ``MATERIAL_LIBRARY``.
+        temp_k: Substrate/film temperature in Kelvin (``>= 0``).
+        ref_temp_k: Reference temperature of ``material.a_angstrom`` in Kelvin (default 300 K).
+
+    Returns:
+        Estimated lattice constant ``a(T)`` in Angstroms. If ``material.cte_per_k`` is
+        ``None``, returns ``material.a_angstrom`` unchanged.
+
+    Raises:
+        ValueError: If ``temp_k`` or ``ref_temp_k`` is negative or non-finite.
     """
-    if not math.isfinite(temp_k) or temp_k < 0.0:
+    if not math.isfinite(temp_k) or temp_k < 0:
         raise ValueError(f"temp_k must be a non-negative finite temperature, got {temp_k!r}")
-    if not math.isfinite(ref_temp_k) or ref_temp_k < 0.0:
+    if not math.isfinite(ref_temp_k) or ref_temp_k < 0:
         raise ValueError(f"ref_temp_k must be non-negative and finite, got {ref_temp_k!r}")
     if material.cte_per_k is None:
         return material.a_angstrom
     return material.a_angstrom * (1.0 + material.cte_per_k * (temp_k - ref_temp_k))
 
 
-def monolayer_height_angstrom(material: Material, plane: str = "(001)") -> float:
+def monolayer_height_angstrom(
+    material: Material,
+    plane: CrystalPlane | str = CrystalPlane(0, 0, 1),
+) -> float:
     """Return the thickness of 1 monolayer (ML) in Angstroms for a growth plane.
 
     Conventions:
@@ -252,39 +381,51 @@ def monolayer_height_angstrom(material: Material, plane: str = "(001)") -> float
     - FCC: ``(001)`` -> ``a / 2``; ``(111)`` -> ``a / sqrt(3)``.
     - BCC: ``(001)`` -> ``a / 2``; ``(110)`` -> ``a / sqrt(2)``.
     - Perovskite: ``(001)`` -> ``a`` (1 unit cell).
+
+    Args:
+        material: Target material.
+        plane: Growth surface plane as a ``CrystalPlane`` or string (e.g. ``"(001)"``).
+
+    Returns:
+        Single-monolayer step height in Angstroms.
+
+    Raises:
+        ValueError: If ``plane`` is invalid, unsupported for ``material.structure``, or
+            required ``c_angstrom`` is missing.
     """
-    norm_plane = _normalize_plane(plane)
+    parsed_plane = _coerce_plane(plane)
+    hkl = parsed_plane.as_three_index()
     a = material.a_angstrom
     struct = material.structure
 
     if struct is CrystalStructure.ZINC_BLENDE:
-        if norm_plane == "(001)":
+        if hkl == (0, 0, 1):
             return a / 2.0
-        if norm_plane == "(111)":
+        if hkl == (1, 1, 1):
             return a / math.sqrt(3.0)
-        if norm_plane == "(110)":
+        if hkl == (1, 1, 0):
             return a / (2.0 * math.sqrt(2.0))
     elif struct is CrystalStructure.WURTZITE:
-        if norm_plane in ("(0001)", "(001)"):
+        if hkl == (0, 0, 1):
             if material.c_angstrom is None:
                 raise ValueError(f"Wurtzite material {material.name!r} is missing c_angstrom")
             return material.c_angstrom / 2.0
     elif struct is CrystalStructure.DIAMOND:
-        if norm_plane == "(001)":
+        if hkl == (0, 0, 1):
             return a / 4.0
-        if norm_plane == "(111)":
+        if hkl == (1, 1, 1):
             return a / math.sqrt(3.0)
     elif struct is CrystalStructure.FCC:
-        if norm_plane == "(001)":
+        if hkl == (0, 0, 1):
             return a / 2.0
-        if norm_plane == "(111)":
+        if hkl == (1, 1, 1):
             return a / math.sqrt(3.0)
     elif struct is CrystalStructure.BCC:
-        if norm_plane == "(001)":
+        if hkl == (0, 0, 1):
             return a / 2.0
-        if norm_plane == "(110)":
+        if hkl == (1, 1, 0):
             return a / math.sqrt(2.0)
-    elif struct is CrystalStructure.PEROVSKITE and norm_plane == "(001)":
+    elif struct is CrystalStructure.PEROVSKITE and hkl == (0, 0, 1):
         return a
 
     raise ValueError(
@@ -294,7 +435,7 @@ def monolayer_height_angstrom(material: Material, plane: str = "(001)") -> float
 
 def surface_row_spacing_angstrom(
     material: Material,
-    plane: str,
+    plane: CrystalPlane | str,
     azimuth: str,
 ) -> float:
     """Return the real-space surface row spacing ``d_perp`` perpendicular to the electron beam.
@@ -306,25 +447,38 @@ def surface_row_spacing_angstrom(
     - For Wurtzite ``(0001)``:
       ``d_perp([11-20]) = (sqrt(3) / 2) * a`` and ``d_perp([1-100]) = a / 2``
       (streak spacing ratio ``S_[1-100] / S_[11-20] = sqrt(3)``).
+
+    Args:
+        material: Target material.
+        plane: Surface growth plane as a ``CrystalPlane`` or string (e.g. ``"(001)"``).
+        azimuth: Incident electron-beam crystallographic direction (e.g. ``"[110]"``).
+
+    Returns:
+        Surface atomic row spacing ``d_perp`` in Angstroms.
+
+    Raises:
+        ValueError: If the ``(plane, azimuth)`` combination is invalid or unsupported for
+            ``material.structure``.
     """
-    norm_plane = _normalize_plane(plane)
+    parsed_plane = _coerce_plane(plane)
+    hkl = parsed_plane.as_three_index()
     norm_az = _normalize_azimuth(azimuth)
     a = material.a_angstrom
     struct = material.structure
 
     if struct in (CrystalStructure.ZINC_BLENDE, CrystalStructure.DIAMOND, CrystalStructure.FCC):
-        if norm_plane == "(001)":
+        if hkl == (0, 0, 1):
             if norm_az in ("[110]", "[-110]", "[1-10]", "[-1-10]"):
                 return a / math.sqrt(2.0)
             if norm_az in ("[100]", "[010]", "[-100]", "[0-10]"):
                 return a / 2.0
     elif struct is CrystalStructure.WURTZITE:
-        if norm_plane in ("(0001)", "(001)"):
+        if hkl == (0, 0, 1):
             if norm_az in ("[11-20]", "[-1-120]", "[1-210]", "[-2110]", "[2-1-10]", "[-12-10]"):
                 return (math.sqrt(3.0) / 2.0) * a
             if norm_az in ("[1-100]", "[-1100]", "[10-10]", "[-1010]", "[01-10]", "[0-110]"):
                 return a / 2.0
-    elif struct in (CrystalStructure.PEROVSKITE, CrystalStructure.BCC) and norm_plane == "(001)":
+    elif struct in (CrystalStructure.PEROVSKITE, CrystalStructure.BCC) and hkl == (0, 0, 1):
         if norm_az in ("[100]", "[010]", "[-100]", "[0-10]"):
             return a
         if norm_az in ("[110]", "[-110]", "[1-10]", "[-1-10]"):
@@ -339,14 +493,18 @@ def vegard_lattice_constant(mat_a: Material, mat_b: Material, x: float) -> float
     """Compute the linear Vegard's Law lattice constant ``a(x) = x * a_A + (1 - x) * a_B``.
 
     Args:
-        mat_a: Endpoint material A (composition x = 1).
-        mat_b: Endpoint material B (composition x = 0).
-        x: Mole fraction of material A in [0, 1].
+        mat_a: Endpoint material A (composition ``x = 1``).
+        mat_b: Endpoint material B (composition ``x = 0``).
+        x: Mole fraction of material A in ``[0, 1]``.
 
     Returns:
         Interpolated lattice constant ``a`` in Angstroms.
+
+    Raises:
+        ValueError: If ``x`` is outside ``[0, 1]``, non-finite, or the endpoint materials
+            have different crystal structures.
     """
-    if not math.isfinite(x) or not (0.0 <= x <= 1.0):
+    if not math.isfinite(x) or not (0 <= x <= 1):
         raise ValueError(f"Composition x must be finite and in [0, 1], got {x!r}")
     if mat_a.structure is not mat_b.structure:
         raise ValueError(

@@ -1,15 +1,11 @@
-"""Headless value formatting and array-alignment utilities."""
-
-from __future__ import annotations
+"""Value formatting and array-alignment utilities."""
 
 import math
-from typing import TYPE_CHECKING, Any
+from collections.abc import Sequence
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
-
-if TYPE_CHECKING:
-    from collections.abc import Sequence
 
 _SI_PREFIXES: dict[int, str] = {
     -9: "n",
@@ -45,6 +41,19 @@ def unit_string(
 
     Handles ``precision=0``, zero, negative numbers, non-finite values, and
     already-prefixed units (e.g. ``3_000_000 µm -> "3 m"``).
+
+    Args:
+        value: Numeric value to format.
+        unit: Unit symbol (e.g. ``"s"``, ``"µm"``, ``"Hz"``, ``"%"``), or ``None`` for
+            dimensionless formatting.
+        sep: Separator between number and unit; defaults to ``" "`` (or ``""`` for ``"%"``).
+        precision: Number of decimal places (``>= 0``), or ``None`` for general ``g`` format.
+
+    Returns:
+        Formatted string combining scaled value and unit.
+
+    Raises:
+        ValueError: If ``precision`` is negative.
     """
     effective_sep = " " if sep is None else sep
     if unit and any(token in unit for token in _NO_SPACE_UNITS):
@@ -55,7 +64,7 @@ def unit_string(
         return f"{num_str}{effective_sep}{unit}" if unit else num_str
 
     # Avoid "-0.00" output for negative zero
-    if value == 0.0:
+    if value == 0:
         value = 0.0
 
     if not unit:
@@ -71,7 +80,7 @@ def unit_string(
     magnitudes: dict[str, int] = {sym: mag for mag, sym in prefixes.items() if sym}
     magnitudes["u"] = -6
 
-    sign = "-" if value < 0.0 else ""
+    sign = "-" if value < 0 else ""
     abs_val = abs(value)
 
     # Only interpret leading character as SI prefix for 2-char prefixed units like "µm", "ms", "kV"
@@ -81,7 +90,7 @@ def unit_string(
     else:
         unit_type = unit
 
-    if abs_val == 0.0:
+    if abs_val == 0:
         magnitude = 0
     else:
         raw_mag = math.floor(math.log10(abs_val))
@@ -99,7 +108,16 @@ def unit_string(
 
 
 def snip_arrays(*arrays: npt.NDArray[Any] | Sequence[Any]) -> list[npt.NDArray[Any]]:
-    """Truncate all input 1D arrays or sequences to the length of the shortest one."""
+    """Truncate all input 1D arrays or sequences to the length of the shortest one.
+
+    Returns O(1) NumPy slices (views) without copying or element-by-element Python iteration.
+
+    Args:
+        *arrays: One or more 1D NumPy arrays or Python sequences.
+
+    Returns:
+        List of NumPy arrays each sliced to ``min(len(a) for a in arrays)``.
+    """
     if not arrays:
         return []
     converted: list[npt.NDArray[Any]] = [

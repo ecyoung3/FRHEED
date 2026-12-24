@@ -1,21 +1,8 @@
-"""Material properties for use in RHEED computations.
+"""Legacy binary lattice parameter table for backward compatibility.
 
-Re-exports the structured crystallographic library from ``frheed.core.materials``
-while preserving ``BINARY_LATTICE_PARAMETERS`` for backward compatibility.
+For structured crystallographic lookups, thermal expansion, Vegard's law, and RHEED
+surface row spacing calculations, use ``frheed.core.materials``.
 """
-
-from __future__ import annotations
-
-from frheed.core.materials import (
-    MATERIAL_LIBRARY,
-    CrystalStructure,
-    Material,
-    get_material,
-    lattice_constant_at_temp,
-    monolayer_height_angstrom,
-    surface_row_spacing_angstrom,
-    vegard_lattice_constant,
-)
 
 # Reference (Table 30.1):
 # Adachi, S. (2017). III-V Ternary and Quaternary Compounds.
@@ -36,15 +23,3 @@ BINARY_LATTICE_PARAMETERS: dict[str, dict[str, dict[str, float]]] = {  # at 300 
     "InAs": {"Zinc blende": {"a": 6.0583}},
     "InSb": {"Zinc blende": {"a": 6.47937}},
 }
-
-__all__ = [
-    "BINARY_LATTICE_PARAMETERS",
-    "MATERIAL_LIBRARY",
-    "CrystalStructure",
-    "Material",
-    "get_material",
-    "lattice_constant_at_temp",
-    "monolayer_height_angstrom",
-    "surface_row_spacing_angstrom",
-    "vegard_lattice_constant",
-]
