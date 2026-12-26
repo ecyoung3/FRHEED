@@ -82,6 +82,8 @@ def ndarray_to_qimage(array: npt.NDArray[Any]) -> QtGui.QImage:
     contig = np.ascontiguousarray(array)
     h, w = contig.shape[0:2]
     bytes_per_line = int(contig.strides[0])
+    # QImage(buffer, ...) wraps a raw pointer without copying; .copy() transfers
+    # ownership of the pixel bytes to Qt so the QImage remains valid after contig is GC'd.
     return QtGui.QImage(
         contig.data,
         w,

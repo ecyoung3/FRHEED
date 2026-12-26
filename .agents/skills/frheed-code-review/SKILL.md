@@ -24,6 +24,8 @@ automated checks (`ruff format --check`, `ruff check .`, `pyrefly check`, `pytes
     and `from scipy import ndimage, optimize, signal`.
 - **Keep `__init__.py` empty** as a rule of thumb. Do not create re-export barrels in
   subpackages such as `src/frheed/core/__init__.py`.
+- **Do not define `__all__`:** Wildcard imports (`from mod import *`) are discouraged,
+  so modules should not define `__all__`.
 - **Avoid `from __future__ import annotations`** unless genuinely required (e.g.
   forward references or `TYPE_CHECKING`-only types). Python 3.12+ supports modern union
   and generic syntax natively.
@@ -51,6 +53,8 @@ automated checks (`ruff format --check`, `ruff check .`, `pyrefly check`, `pytes
   factors, and numerical floors (e.g. MAD-to-sigma `1.4826`, BT.601 luma weights,
   fitting window multipliers, epsilon floors) into named module-level constants with
   comments explaining their mathematical, physical, or algorithmic derivation.
+- **Name raw hex colors inline:** Always pair raw color hex literals (e.g. `"#E69F00"`)
+  with a brief inline comment identifying the color (e.g. `# Okabe-Ito orange`).
 - **Promote repeated app/domain literals** (e.g. `APP_NAME = "FRHEED"`) to module-level
   constants.
 - **Compare to `0`, not `0.0`:** Prefer `x <= 0`, `x > 0`, `x == 0` over comparing
@@ -71,7 +75,8 @@ automated checks (`ruff format --check`, `ruff check .`, `pyrefly check`, `pytes
   than repeating validation blocks across functions.
 - **Decompose multi-method or long functions:** Give distinct algorithms (e.g. FFT vs.
   Lomb-Scargle) their own dedicated, independently testable functions.
-- **Use `enum.StrEnum` or `Literal`** instead of raw `str` for enumerated parameters.
+- **Use `enum.StrEnum` (or `Literal`, not both):** Prefer a single `enum.StrEnum` type
+  for enumerated parameters rather than accepting a union of an enum and `Literal[...]`.
 - **Use `match`/`case`** for multi-branch character or tag dispatch where clearer than
   long `if`/`elif` chains.
 - **Use `@classmethod` factories** (e.g. `StreakPeakResult.empty()`) instead of
@@ -88,3 +93,12 @@ automated checks (`ruff format --check`, `ruff check .`, `pyrefly check`, `pytes
   raise an error or emit an explicit warning—never silently drop entries.
 - **Prefer stdlib/NumPy/SciPy primitives** where an existing function fits cleanly
   without unnecessary overhead or custom reimplementation.
+
+## 5. Testing Conventions
+
+- **Parametrize input permutations:** Use `@pytest.mark.parametrize` when testing
+  multiple input/output cases for the same function rather than repeating assertion
+  blocks inside a single test.
+- **Avoid redundant or speculative tests:** Do not add meta-tests for static import
+  rules or backward-compatibility tests for deprecated modules unless specifically
+  required.

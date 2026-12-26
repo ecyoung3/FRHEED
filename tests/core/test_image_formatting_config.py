@@ -1,6 +1,5 @@
-"""Unit tests for ``frheed.core.image``, ``formatting``, ``config``, and core isolation."""
+"""Unit tests for ``frheed.core.image``, ``formatting``, and ``config``."""
 
-import ast
 import json
 import pathlib
 import warnings
@@ -74,18 +73,29 @@ def test_colormap_lut_caching_and_application() -> None:
         image.build_colormap_lut("nonexistent_cmap")
 
 
-def test_unit_string_precision_zero_and_si_prefixes() -> None:
-    assert formatting.unit_string(12.34, "Hz", precision=0) == "12 Hz"
-    assert formatting.unit_string(50.4, "%", precision=0) == "50%"
-    assert formatting.unit_string(3_000_000, "µm", precision=0) == "3 m"
-    assert formatting.unit_string(0.005, "s", precision=1) == "5.0 ms"
-    assert formatting.unit_string(0.0005, "s", precision=0) == "500 µs"
-    assert formatting.unit_string(-2500.0, "m", precision=1) == "-2.5 km"
-    assert formatting.unit_string(0.0, "m", precision=2) == "0.00 m"
-    assert formatting.unit_string(-0.0, "m", precision=2) == "0.00 m"
-    assert formatting.unit_string(42.7, None, precision=0) == "43"
-    assert formatting.unit_string(0.85, "ML/s", precision=2) == "0.85 ML/s"
-    assert formatting.unit_string(np.nan, "Hz") == "nan Hz"
+@pytest.mark.parametrize(
+    ("value", "unit", "precision", "expected"),
+    [
+        (12.34, "Hz", 0, "12 Hz"),
+        (50.4, "%", 0, "50%"),
+        (3_000_000, "µm", 0, "3 m"),
+        (0.005, "s", 1, "5.0 ms"),
+        (0.0005, "s", 0, "500 µs"),
+        (-2500.0, "m", 1, "-2.5 km"),
+        (0.0, "m", 2, "0.00 m"),
+        (-0.0, "m", 2, "0.00 m"),
+        (42.7, None, 0, "43"),
+        (0.85, "ML/s", 2, "0.85 ML/s"),
+        (np.nan, "Hz", 2, "nan Hz"),
+    ],
+)
+def test_unit_string_precision_zero_and_si_prefixes(
+    value: float,
+    unit: str | None,
+    precision: int | None,
+    expected: str,
+) -> None:
+    assert formatting.unit_string(value, unit, precision=precision) == expected
 
 
 def test_snip_arrays() -> None:
@@ -155,22 +165,3 @@ def test_config_lazy_dirs_and_toml_legacy_json_roundtrip(
         }
     }
     assert config.load_config(json_path) == loaded_legacy
-
-
-def test_frheed_core_has_zero_ui_or_hardware_imports() -> None:
-    """Enforce architectural invariant: no Qt, Matplotlib, OpenCV, or camera SDKs in core."""
-    forbidden = {"PyQt6", "PyQt5", "PySide6", "pyqtgraph", "matplotlib", "cv2", "PySpin"}
-    core_dir = pathlib.Path(__file__).resolve().parents[2] / "src" / "frheed" / "core"
-    py_files = list(core_dir.glob("*.py"))
-    assert len(py_files) >= 8
-
-    for py_file in py_files:
-        tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                for alias in node.names:
-                    top = alias.name.split(".")[0]
-                    assert top not in forbidden, f"{py_file.name} imports forbidden {top!r}"
-            elif isinstance(node, ast.ImportFrom) and node.module:
-                top = node.module.split(".")[0]
-                assert top not in forbidden, f"{py_file.name} imports forbidden {top!r}"

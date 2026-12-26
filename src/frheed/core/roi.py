@@ -220,7 +220,7 @@ class RoiBase(abc.ABC):
     x2: float
     y2: float
     label: str = ""
-    color_hex: str = "#E69F00"
+    color_hex: str = "#E69F00"  # Okabe-Ito orange
 
     def normalized_bounds(self) -> tuple[float, float, float, float]:
         """Return ``(xmin, ymin, xmax, ymax)`` in pixels with ``xmin <= xmax`` and ``ymin <= ymax``.
@@ -268,10 +268,10 @@ class RectRoi(RoiBase):
         x2: Opposite corner x-coordinate in pixels.
         y2: Opposite corner y-coordinate in pixels.
         label: Optional human-readable display label.
-        color_hex: Hex color string for overlay rendering (default ``"#E69F00"``).
+        color_hex: Hex color string for overlay rendering (default ``"#E69F00"``, Okabe-Ito orange).
     """
 
-    color_hex: str = "#E69F00"
+    color_hex: str = "#E69F00"  # Okabe-Ito orange
 
     def _extract_monochrome_values(self, frame: models.Frame) -> npt.NDArray[np.float64]:
         rect_region = extract_rect_region(frame.data, self)
@@ -305,10 +305,11 @@ class EllipseRoi(RoiBase):
         x2: Opposite bounding-box corner x-coordinate in pixels.
         y2: Opposite bounding-box corner y-coordinate in pixels.
         label: Optional human-readable display label.
-        color_hex: Hex color string for overlay rendering (default ``"#56B4E9"``).
+        color_hex: Hex color string for overlay rendering
+            (default ``"#56B4E9"``, Okabe-Ito sky blue).
     """
 
-    color_hex: str = "#56B4E9"
+    color_hex: str = "#56B4E9"  # Okabe-Ito sky blue
 
     def _extract_monochrome_values(self, frame: models.Frame) -> npt.NDArray[np.float64]:
         ellipse_region = extract_ellipse_region(frame.data, self)
@@ -342,11 +343,12 @@ class LineRoi(RoiBase):
         x2: End endpoint x-coordinate in pixels.
         y2: End endpoint y-coordinate in pixels.
         label: Optional human-readable display label.
-        color_hex: Hex color string for overlay rendering (default ``"#009E73"``).
+        color_hex: Hex color string for overlay rendering
+            (default ``"#009E73"``, Okabe-Ito bluish green).
         width_px: Perpendicular averaging strip width in pixels (``>= 1.0``).
     """
 
-    color_hex: str = "#009E73"
+    color_hex: str = "#009E73"  # Okabe-Ito bluish green
     width_px: float = 1.0
 
     @property

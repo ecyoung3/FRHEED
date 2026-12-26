@@ -6,8 +6,10 @@ fitting, and sub-pixel Gaussian diffraction-streak localization.
 """
 
 import dataclasses
+import itertools
 import math
-from typing import Literal, Self
+import statistics
+from typing import Self
 
 import numpy as np
 import numpy.typing as npt
@@ -518,9 +520,7 @@ def compute_oscillation_spectrum(
     *,
     min_freq_hz: float = 0.05,
     max_freq_hz: float | None = None,
-    method: models.SpectrumMethod | Literal["auto", "fft", "lombscargle"] = (
-        models.SpectrumMethod.AUTO
-    ),
+    method: models.SpectrumMethod = models.SpectrumMethod.AUTO,
     detrend_order: int = 1,
     zero_pad_factor: int = 4,
     min_peak_separation_hz: float = 0.05,
@@ -566,10 +566,8 @@ def compute_oscillation_spectrum(
         context="spectral analysis",
     )
 
-    try:
-        method_enum = models.SpectrumMethod(method)
-    except ValueError as exc:
-        raise ValueError(f"method must be 'auto', 'fft', or 'lombscargle', got {method!r}") from exc
+    if not isinstance(method, models.SpectrumMethod):
+        raise ValueError(f"method must be a SpectrumMethod member, got {method!r}")
 
     if detrend_order < 0:
         raise ValueError(f"detrend_order must be >= 0, got {detrend_order!r}")
@@ -580,12 +578,12 @@ def compute_oscillation_spectrum(
     _validate_positive_finite(snr_threshold, "snr_threshold")
 
     is_uniform, jitter_cv, warnings_list = check_sampling_uniformity(t_arr)
-    if method_enum is models.SpectrumMethod.AUTO:
+    if method is models.SpectrumMethod.AUTO:
         chosen_method = (
             models.SpectrumMethod.FFT if is_uniform else models.SpectrumMethod.LOMB_SCARGLE
         )
     else:
-        chosen_method = method_enum
+        chosen_method = method
 
     n = t_arr.size
     t_rel = t_arr - t_arr[0]
@@ -1039,10 +1037,9 @@ def find_streak_peaks(
     centers = tuple(p.center_px for p in refined_peaks)
     fwhms = tuple(p.fwhm_px for p in refined_peaks)
     if len(centers) >= 2:
-        spacings_arr = np.diff(np.asarray(centers, dtype=np.float64))
-        spacings = tuple(float(s) for s in spacings_arr)
-        mean_spacing: float | None = float(np.mean(spacings_arr))
-        spacing_std: float | None = float(np.std(spacings_arr))
+        spacings = tuple(b - a for a, b in itertools.pairwise(centers))
+        mean_spacing: float | None = statistics.fmean(spacings)
+        spacing_std: float | None = statistics.pstdev(spacings)
     else:
         spacings = ()
         mean_spacing = None

@@ -1,4 +1,4 @@
-"""Backward-compatibility and bug-fix regression tests for legacy top-level modules."""
+"""Bug-fix regression tests for top-level calculation and image modules."""
 
 import warnings
 from collections.abc import Callable
@@ -6,7 +6,7 @@ from collections.abc import Callable
 import numpy as np
 import numpy.typing as npt
 
-from frheed import calcs, constants, image_processing, image_util, materials, utils
+from frheed import calcs, image_processing, image_util
 from frheed.core import image
 
 OscFactory = Callable[..., tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]]
@@ -108,16 +108,3 @@ def test_image_processing_apply_cmap_and_core_normalize_fixes() -> None:
     assert rgb.shape == (8, 8, 3)
     assert rgb.dtype == np.uint8
     assert np.array_equal(bgr, rgb[:, :, ::-1])
-
-
-def test_utils_materials_and_constants_backward_compatibility() -> None:
-    assert utils.unit_string(12.34, "Hz", precision=0) == "12 Hz"
-    assert utils.unit_string(50.6, "%", precision=0) == "51%"
-
-    assert "GaAs" in materials.BINARY_LATTICE_PARAMETERS
-
-    assert isinstance(constants.DATA_DIR, str)
-    assert isinstance(constants.CONFIG_DIR, str)
-    assert isinstance(constants.LOG_DIR, str)
-    assert isinstance(constants.COLOR_DICT, dict)
-    assert "blue" in constants.COLOR_DICT

@@ -40,36 +40,70 @@ def test_material_library_completeness_and_constants() -> None:
     assert materials.MATERIAL_LIBRARY["SrTiO3"].structure is materials.CrystalStructure.PEROVSKITE
 
 
-def test_crystal_plane_parsing_and_validation() -> None:
-    p001 = materials.CrystalPlane.parse("(001)")
-    assert p001 == materials.CrystalPlane(0, 0, 1)
-    assert str(p001) == "(001)"
-
-    p111 = materials.CrystalPlane.parse("{111}")
-    assert p111 == materials.CrystalPlane(1, 1, 1)
-
-    p0001 = materials.CrystalPlane.parse("(0001)")
-    assert p0001 == materials.CrystalPlane(0, 0, 1, i=0)
-    assert p0001.as_three_index() == (0, 0, 1)
-    assert str(p0001) == "(0001)"
-
-    p_bar = materials.CrystalPlane.parse("(11\u03040)")
-    assert p_bar == materials.CrystalPlane(1, -1, 0)
-
-    with pytest.raises(ValueError, match="all be zero"):
-        materials.CrystalPlane(0, 0, 0)
-    with pytest.raises(ValueError, match="Miller-Bravais"):
-        materials.CrystalPlane(1, 1, 0, i=0)
-    with pytest.raises(ValueError, match="Invalid crystal plane"):
-        materials.CrystalPlane.parse("(abc)")
+@pytest.mark.parametrize(
+    ("raw", "expected", "expected_three", "expected_str"),
+    [
+        ("(001)", materials.CrystalPlane(0, 0, 1), (0, 0, 1), "(001)"),
+        ("{111}", materials.CrystalPlane(1, 1, 1), (1, 1, 1), "(111)"),
+        ("(0001)", materials.CrystalPlane(0, 0, 1, i=0), (0, 0, 1), "(0001)"),
+        ("(11\u03040)", materials.CrystalPlane(1, -1, 0), (1, -1, 0), "(1-10)"),
+    ],
+)
+def test_crystal_plane_parse(
+    raw: str,
+    expected: materials.CrystalPlane,
+    expected_three: tuple[int, int, int],
+    expected_str: str,
+) -> None:
+    parsed = materials.CrystalPlane.parse(raw)
+    assert parsed == expected
+    assert parsed.as_three_index() == expected_three
+    assert str(parsed) == expected_str
 
 
-def test_get_material_aliases_and_unknown() -> None:
-    assert materials.get_material("GaN (WZ)") is materials.MATERIAL_LIBRARY["GaN"]
-    assert materials.get_material("α-GaN") is materials.MATERIAL_LIBRARY["GaN"]
-    assert materials.get_material("ß-GaN") is materials.MATERIAL_LIBRARY["GaN (ZB)"]
-    assert materials.get_material("STO") is materials.MATERIAL_LIBRARY["SrTiO3"]
+@pytest.mark.parametrize(
+    ("args", "kwargs", "match"),
+    [
+        ((0, 0, 0), {}, "all be zero"),
+        ((1, 1, 0), {"i": 0}, "Miller-Bravais"),
+    ],
+)
+def test_crystal_plane_constructor_validation(
+    args: tuple[int, int, int],
+    kwargs: dict[str, int],
+    match: str,
+) -> None:
+    with pytest.raises(ValueError, match=match):
+        materials.CrystalPlane(*args, **kwargs)
 
+
+@pytest.mark.parametrize(
+    ("raw", "match"),
+    [
+        ("(abc)", "Invalid crystal plane"),
+        ("(12)", "Expected 3 or 4 Miller indices"),
+        ("(000)", "all be zero"),
+    ],
+)
+def test_crystal_plane_parse_invalid(raw: str, match: str) -> None:
+    with pytest.raises(ValueError, match=match):
+        materials.CrystalPlane.parse(raw)
+
+
+@pytest.mark.parametrize(
+    ("alias", "canonical"),
+    [
+        ("GaN (WZ)", "GaN"),
+        ("α-GaN", "GaN"),
+        ("ß-GaN", "GaN (ZB)"),
+        ("STO", "SrTiO3"),
+    ],
+)
+def test_get_material_aliases(alias: str, canonical: str) -> None:
+    assert materials.get_material(alias) is materials.MATERIAL_LIBRARY[canonical]
+
+
+def test_get_material_unknown() -> None:
     with pytest.raises(KeyError):
         materials.get_material("Unobtainium")
 
@@ -90,36 +124,33 @@ def test_lattice_constant_thermal_expansion() -> None:
         materials.lattice_constant_at_temp(gaas, -10.0)
 
 
-def test_monolayer_height_reference_values() -> None:
-    lib = materials.MATERIAL_LIBRARY
-    assert materials.monolayer_height_angstrom(
-        lib["GaAs"], materials.CrystalPlane(0, 0, 1)
-    ) == pytest.approx(2.82665)
-    assert materials.monolayer_height_angstrom(lib["InAs"], "(001)") == pytest.approx(
-        3.02915, abs=1e-4
-    )
-    assert materials.monolayer_height_angstrom(lib["GaAs"], "(111)") == pytest.approx(
-        5.65330 / math.sqrt(3.0)
-    )
-    assert materials.monolayer_height_angstrom(lib["GaN"], "(0001)") == pytest.approx(
-        2.59275, abs=1e-4
-    )
-    assert materials.monolayer_height_angstrom(lib["Si"], "(001)") == pytest.approx(
-        1.357755, abs=1e-4
-    )
-    assert materials.monolayer_height_angstrom(lib["Si"], "(111)") == pytest.approx(
-        3.1356, abs=1e-4
-    )
-    assert materials.monolayer_height_angstrom(lib["Al"], "(001)") == pytest.approx(
-        2.02475, abs=1e-4
-    )
-    assert materials.monolayer_height_angstrom(lib["Nb"], "(110)") == pytest.approx(
-        2.3337, abs=1e-4
-    )
-    assert materials.monolayer_height_angstrom(lib["SrTiO3"], "(001)") == pytest.approx(3.905)
+@pytest.mark.parametrize(
+    ("material_name", "plane", "expected", "abs_tol"),
+    [
+        ("GaAs", materials.CrystalPlane(0, 0, 1), 2.82665, 1e-6),
+        ("InAs", "(001)", 3.02915, 1e-4),
+        ("GaAs", "(111)", 5.65330 / math.sqrt(3.0), 1e-6),
+        ("GaN", "(0001)", 2.59275, 1e-4),
+        ("Si", "(001)", 1.357755, 1e-4),
+        ("Si", "(111)", 3.1356, 1e-4),
+        ("Al", "(001)", 2.02475, 1e-4),
+        ("Nb", "(110)", 2.3337, 1e-4),
+        ("SrTiO3", "(001)", 3.905, 1e-6),
+    ],
+)
+def test_monolayer_height_reference_values(
+    material_name: str,
+    plane: materials.CrystalPlane | str,
+    expected: float,
+    abs_tol: float,
+) -> None:
+    mat = materials.MATERIAL_LIBRARY[material_name]
+    assert materials.monolayer_height_angstrom(mat, plane) == pytest.approx(expected, abs=abs_tol)
 
+
+def test_monolayer_height_unsupported_plane() -> None:
     with pytest.raises(ValueError, match="Unsupported plane"):
-        materials.monolayer_height_angstrom(lib["GaAs"], "(213)")
+        materials.monolayer_height_angstrom(materials.MATERIAL_LIBRARY["GaAs"], "(213)")
 
 
 def test_surface_row_spacing_azimuthal_ratios() -> None:
