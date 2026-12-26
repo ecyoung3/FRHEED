@@ -2,6 +2,7 @@
 
 # Directories checked by `pyrefly check`
 project-includes = [
+    "src/frheed/core",
     "src/frheed/cameras",
     "tests",
 ]
@@ -30,6 +31,7 @@ ignore-missing-imports = [
     "cv2",
     "pyqtgraph",
     "pyqtgraph.*",
+    "scipy",
     "scipy.*",
 ]
 

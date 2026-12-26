@@ -1,31 +1,27 @@
-"""
-Constants and settings for use elsewhere.
+"""Constants and lazy path settings for FRHEED.
+
+Importing this module performs no filesystem directory creation side effects;
+directories are created lazily via ``get_data_dir`` or ``frheed.core.config``.
 """
 
 import os
+import pathlib
 
-import platformdirs
+from frheed.core import config
 
-DATA_DIR = os.path.normpath(os.path.expanduser("~/FRHEED"))
-os.makedirs(DATA_DIR, exist_ok=True)
+DATA_DIR: str = str(config.get_data_dir(create=False))
+CONFIG_DIR: str = f"{config.get_config_dir(create=False)}{os.sep}"
+LOG_DIR: str = f"{config.get_log_dir(create=False)}{os.sep}"
 
-CONFIG_DIR = os.path.join(platformdirs.user_config_dir(), "FRHEED", "")
-os.makedirs(CONFIG_DIR, exist_ok=True)
+_LOCAL_DIR: pathlib.Path = pathlib.Path(__file__).resolve().parent
+RESOURCE_DIR: str = str(_LOCAL_DIR / "resources")
+ICONS_DIR: str = str(_LOCAL_DIR / "resources" / "icons")
+WINDOW_ICON_PATH: str = str(_LOCAL_DIR / "resources" / "icons" / "FRHEED.ico")
 
-LOG_DIR = os.path.join(platformdirs.user_log_dir(), "FRHEED", "")
-os.makedirs(LOG_DIR, exist_ok=True)
-
-_LOCAL_DIR = os.path.dirname(__file__)
-RESOURCE_DIR = os.path.normpath(os.path.join(_LOCAL_DIR, "resources", ""))
-ICONS_DIR = os.path.normpath(os.path.join(RESOURCE_DIR, "icons", ""))
-os.makedirs(ICONS_DIR, exist_ok=True)
-
-WINDOW_ICON_PATH = os.path.join(ICONS_DIR, "FRHEED.ico")
-
-# Colors from matplotlib tableau colors
-# Used matplotlib.colors.to_hex(...) for each color
-# https://matplotlib.org/3.1.0/gallery/color/named_colors.html
-COLOR_DICT = {
+# Colors from matplotlib tableau colors.
+# TODO(ecyoung3): Move toward configurable color maps and avoid using color codes as
+# unique shape/ROI identifiers (frheed.core.roi uses explicit roi_id strings instead).
+COLOR_DICT: dict[str, str] = {
     "blue": "#1f77b4",
     "orange": "#ff7f0e",
     "green": "#2ca02c",
@@ -40,30 +36,16 @@ COLOR_DICT = {
 
 
 def get_data_dir(user: str | None = None, experiment: str | None = None) -> str:
-    """Create a data directory based on the given user and experiment name.
+    """Return (and lazily create) a data directory scoped by optional user and experiment.
 
     Args:
-        user (Optional[str], optional): The name of the current user.
-            If the default of None is used, no user subfolder will be created.
-        experiment (Optional[str], optional): The name of the current experiment.
-            If the default of None is used, no experiment subfolder will be created.
+        user: Optional user subdirectory name.
+        experiment: Optional experiment subdirectory name.
 
     Returns:
-        str: Path to the generated data directory.
+        String path to the created data directory.
     """
-
-    # Base data directory for FRHEED
-    data_dir = DATA_DIR
-
-    # Create subfolder for user
-    if user is not None:
-        data_dir = os.path.join(data_dir, user, "")
-
-    # Create subfolder for experiment
-    if experiment is not None:
-        data_dir = os.path.join(data_dir, experiment, "")
-
-    # Make sure directories exist
-    os.makedirs(data_dir, exist_ok=True)
-
-    return data_dir
+    path = config.get_data_dir(user=user, experiment=experiment, create=True)
+    if user is not None or experiment is not None:
+        return f"{path}{os.sep}"
+    return str(path)
