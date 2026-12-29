@@ -95,4 +95,4 @@ convention = "google"  # Enforce Google-style docstrings (`Args:`, `Returns:`, `
 "scripts/install_whl.py" = ["D", "FBT", "LOG"]  # Legacy wheel installer script
 "src/frheed/gui.py" = ["D", "LOG", "N"]         # Legacy PyQt entry point
 "src/frheed/settings.py" = ["D"]                # Legacy PyQt style setting
-"src/frheed/cameras/__init__.py" = ["D"]        # Replaced/refactored in camera bindings PR
+"tests/cameras/_fake_spinnaker.py" = ["N802"]   # Mirrors SpinnakerC C ABI function names

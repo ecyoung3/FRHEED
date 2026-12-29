@@ -14,7 +14,7 @@ from typing import Any
 import cv2
 import numpy as np
 
-from frheed.cameras import CameraError
+from frheed.cameras.base import CameraError
 
 # Suppress warning from MSMF backend bug
 # https://stackoverflow.com/a/54585850/10342097
