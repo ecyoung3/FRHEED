@@ -1,0 +1,68 @@
+#!/usr/bin/env sh
+# Lightweight pre-push hook mirroring CI's lint job (Ruff format, Ruff lint, Pyrefly).
+# Runs no tests. Bypass once with: git push --no-verify
+
+set -u
+
+ZERO_SHA="0000000000000000000000000000000000000000"
+
+# Drain stdin lines ("<local_ref> <local_sha> <remote_ref> <remote_sha>") to avoid SIGPIPE.
+# Skip checks if every ref being pushed is a remote branch/tag deletion.
+has_non_delete_push=0
+saw_stdin_line=0
+while IFS=' ' read -r _local_ref local_sha _remote_ref _remote_sha; do
+    [ -z "${local_sha:-}" ] && continue
+    saw_stdin_line=1
+    if [ "$local_sha" != "$ZERO_SHA" ]; then
+        has_non_delete_push=1
+    fi
+done
+
+if [ "$saw_stdin_line" -eq 1 ] && [ "$has_non_delete_push" -eq 0 ]; then
+    exit 0
+fi
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT" || exit 1
+
+if ! command -v uv >/dev/null 2>&1; then
+    echo "[pre-push] 'uv' not found on PATH. Install uv or bypass with 'git push --no-verify'." >&2
+    exit 1
+fi
+
+if ! git diff --quiet || ! git diff --cached --quiet; then
+    echo "[pre-push] Note: working tree has uncommitted changes (checks run against working tree)." >&2
+fi
+
+UV_RUN_FLAGS=""
+if [ -d ".venv" ]; then
+    UV_RUN_FLAGS="--no-sync"
+fi
+
+status=0
+
+echo "[pre-push] Running Ruff format check..."
+if ! uv run $UV_RUN_FLAGS ruff format --check; then
+    echo "[pre-push] Ruff format check failed. Run 'uv run ruff format' to fix." >&2
+    status=1
+fi
+
+echo "[pre-push] Running Ruff lint check..."
+if ! uv run $UV_RUN_FLAGS ruff check .; then
+    echo "[pre-push] Ruff lint check failed." >&2
+    status=1
+fi
+
+echo "[pre-push] Running Pyrefly type check..."
+if ! uv run $UV_RUN_FLAGS pyrefly check; then
+    echo "[pre-push] Pyrefly type check failed." >&2
+    status=1
+fi
+
+if [ "$status" -ne 0 ]; then
+    echo "[pre-push] Push aborted. Fix the issues above or bypass with 'git push --no-verify'." >&2
+    exit 1
+fi
+
+echo "[pre-push] All checks passed."
+exit 0

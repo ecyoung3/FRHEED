@@ -15,6 +15,8 @@ FRHEED/
 ├── ruff.toml                # Ruff formatter and strict Google-style lint rules
 ├── pyrefly.toml             # Pyrefly static type-checking configuration
 ├── pytest.toml              # Pytest 9+ configuration and custom test markers
+├── .gitattributes           # Enforces LF line endings for POSIX Git hooks
+├── .githooks/pre-push       # Pre-push hook running Ruff format/lint and Pyrefly
 ├── .github/workflows/ci.yml # Lint, type-check, and cross-OS test workflow
 ├── docs/                    # Project documentation
 ├── src/frheed/
@@ -64,3 +66,14 @@ Spinnaker SDK C library (`SpinnakerC`).
 - **pytest** ([`pytest.toml`](../pytest.toml)): Tests requiring physical cameras must use
   `@pytest.mark.hardware` so default CI runs (`-m "not hardware"`) stay deterministic on Ubuntu
   and Windows across Python 3.12 and 3.14.
+
+## Git Hooks
+
+A versioned [`pre-push`](../.githooks/pre-push) hook mirrors CI's `lint` job (`ruff format --check`,
+`ruff check .`, and `pyrefly check`) without running tests. Enable it once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+Bypass once when needed with `git push --no-verify`.

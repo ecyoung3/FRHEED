@@ -1,2 +1,2 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# Keep POSIX Git hooks with LF line endings across Windows, macOS, and Linux
+.githooks/* text eol=lf
