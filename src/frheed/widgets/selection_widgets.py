@@ -9,10 +9,10 @@ from enum import Enum
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QGridLayout, QPushButton, QWidget
 
-from frheed.cameras.flir import FlirCamera
-from frheed.cameras.flir import get_available_cameras as get_flir_cams
-from frheed.cameras.usb import UsbCamera
-from frheed.cameras.usb import get_available_cameras as get_usb_cams
+from frheed.cameras.flir.camera import FlirCamera
+from frheed.cameras.flir.camera import get_available_cameras as get_flir_cams
+from frheed.cameras.usb.camera import UsbCamera
+from frheed.cameras.usb.camera import get_available_cameras as get_usb_cams
 from frheed.utils import get_icon
 
 

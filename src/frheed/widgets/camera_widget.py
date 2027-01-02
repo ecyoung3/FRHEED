@@ -33,8 +33,8 @@ from PyQt6.QtWidgets import (
 
 import frheed.utils as utils
 from frheed.cameras.base import CameraError
-from frheed.cameras.flir import FlirCamera
-from frheed.cameras.usb import UsbCamera
+from frheed.cameras.flir.camera import FlirCamera
+from frheed.cameras.usb.camera import UsbCamera
 from frheed.constants import DATA_DIR
 from frheed.image_processing import (
     apply_cmap,
