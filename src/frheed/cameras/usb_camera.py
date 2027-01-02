@@ -25,12 +25,6 @@ DEFAULT_USB_MAX_INDEX: int = 5
 # Camera ID prefix used by discover_usb_cameras and OpenCVUsbCamera
 _USB_ID_PREFIX: str = "usb:"
 
-# Short backoff between failed USB capture reads (5 ms)
-_RETRY_SLEEP_S: float = 0.005
-
-# Max 8-bit pixel value for clipping non-uint8/uint16 frames
-_MAX_8BIT: int = 255
-
 
 class VideoCaptureProtocol(Protocol):
     """Minimal subset of ``cv2.VideoCapture`` required by ``OpenCVUsbCamera``."""
@@ -88,7 +82,7 @@ def _to_owned_uint8_or_uint16(
         if already_owned and arr.flags["C_CONTIGUOUS"]:
             return (arr, 8)
         return (np.array(arr, dtype=np.uint8, order="C", copy=True), 8)
-    clipped = np.clip(np.rint(arr), 0, _MAX_8BIT).astype(np.uint8, order="C")
+    clipped = np.clip(np.rint(arr), 0, 255).astype(np.uint8, order="C")
     return (clipped, 8)
 
 
@@ -429,7 +423,7 @@ class OpenCVUsbCamera:
                     f"Timed out waiting for complete frame from {self._info.camera_id} "
                     f"after {attempts} attempt(s)"
                 )
-            time.sleep(min(_RETRY_SLEEP_S, remaining))
+            time.sleep(min(0.005, remaining))  # 5 ms backoff between failed reads
 
         timestamp_s = time.perf_counter()
         data, bit_depth, pixel_format = _convert_frame_array(raw, to_grayscale=self._to_grayscale)
