@@ -25,65 +25,12 @@ from frheed.core import config, models
 
 # Min synthetic sensor dim (px) for streaks and shadow edge
 _MIN_SENSOR_DIM_PX: int = 16
-
-# Default fractional y-positions of shadow edge and specular spot
-_DEFAULT_SHADOW_EDGE_FRAC: float = 0.78
-_DEFAULT_SPECULAR_Y_FRAC: float = 0.35
-
-# Spatial template geometry and intensity weights (normalized [0, 1])
-_SHADOW_EDGE_MIN_SIGMA_PX: float = 2.0
-_SHADOW_EDGE_HEIGHT_FRAC: float = 0.025
-_SIGMOID_EXP_CLIP: float = 40.0  # avoids float32 exp() overflow in logistic shadow mask
-_HALO_OFFSET_Y_FRAC: float = 0.18
 _HALO_MIN_SIGMA_PX: float = 20.0
-_HALO_SX_WIDTH_FRAC: float = 0.32
-_HALO_SY_HEIGHT_FRAC: float = 0.28
-_HALO_AMPLITUDE: float = 0.16
-# Convex blend: streak y-center 60% from specular y toward shadow_edge_y
-_STREAK_CENTER_SHADOW_FRAC: float = 0.60
-_STREAK_MIN_SY_PX: float = 12.0
-_STREAK_SY_SHADOW_FRAC: float = 0.26
 _MIN_STREAK_SPACING_PX: float = 8.0
-_DEFAULT_STREAK_SPACING_PX: float = 80.0
-_INT_STREAK_MIN_SIGMA_PX: float = 1.8
-_INT_STREAK_MAX_SIGMA_PX: float = 6.0
-_INT_STREAK_SPACING_FRAC: float = 0.055
 _STREAK_CLIP_SIGMAS: float = 4.0  # skip streaks whose centers lie > 4 sigma outside sensor
-_INT_STREAK_AMPLITUDE: float = 0.30
-_INT_STREAK_ORDER_DECAY: float = 0.68  # monotonic intensity falloff at higher diffraction orders
-_FRAC_STREAK_MIN_SIGMA_PX: float = 1.3
-_FRAC_STREAK_SIGMA_SCALE: float = 0.75
-_FRAC_STREAK_AMPLITUDE: float = 0.10
-_FRAC_STREAK_ORDER_DECAY: float = 0.72
-_DARK_FLOOR_OFFSET: float = 0.025
-_SPECULAR_MIN_SX_PX: float = 2.5
-_SPECULAR_MAX_SX_PX: float = 10.0
-_SPECULAR_SX_SPACING_FRAC: float = 0.08
-_SPECULAR_MIN_SY_PX: float = 3.0
-_SPECULAR_SY_HEIGHT_FRAC: float = 0.035
-
-# Specular oscillation modulation and gain/noise scaling
-_SPEC_MOD_MIN: float = 0.05
-_SPEC_MOD_STATIC_BASE: float = 0.85
-_SPEC_MOD_DECAY_WEIGHT: float = 0.15
-_SPEC_SPOT_WEIGHT: float = 0.30
 _NOMINAL_EXPOSURE_US: float = 10_000.0  # unity gain reference exposure (10 ms)
-_DB_AMPLITUDE_DIVISOR: float = 20.0  # voltage/amplitude dB: linear_gain = 10^(dB / 20)
 _MAX_8BIT: float = 255.0
 _MAX_16BIT: float = 65535.0
-_SHOT_NOISE_PHOTONS_8BIT: float = 200.0  # effective full-well photons for 8-bit shot noise
-_SHOT_NOISE_PHOTONS_16BIT: float = 4000.0  # effective full-well photons for 16-bit shot noise
-_SHOT_NOISE_FIELD_MAX: float = 2.0
-_NS_PER_SECOND: float = 1_000_000_000.0
-
-# Parameter validation bounds
-_EXPOSURE_BOUNDS_US: tuple[float, float] = (10.0, 1_000_000.0)
-_GAIN_BOUNDS_DB: tuple[float, float] = (0.0, 48.0)
-_FPS_BOUNDS_HZ: tuple[float, float] = (0.1, 500.0)
-_GROWTH_RATE_BOUNDS_ML_S: tuple[float, float] = (0.0, 20.0)
-_DAMPING_TAU_BOUNDS_S: tuple[float, float] = (0.1, 10_000.0)
-_RECON_ORDER_BOUNDS: tuple[int, int] = (1, 8)
-_NOISE_STD_BOUNDS_DN: tuple[float, float] = (0.0, 100.0)
 
 
 class SyntheticPixelFormat(enum.StrEnum):
@@ -191,15 +138,11 @@ class SyntheticRheedCamera:
                 raise ValueError(f"{param_name} must be finite and in [{lo}, {hi}], got {val!r}")
             return fval
 
-        validated_fps = _check_init_float("fps", fps, *_FPS_BOUNDS_HZ)
-        validated_growth = _check_init_float(
-            "growth_rate_ml_s", growth_rate_ml_s, *_GROWTH_RATE_BOUNDS_ML_S
-        )
-        validated_damping = _check_init_float(
-            "damping_tau_s", damping_tau_s, *_DAMPING_TAU_BOUNDS_S
-        )
+        validated_fps = _check_init_float("fps", fps, 0.1, 500.0)
+        validated_growth = _check_init_float("growth_rate_ml_s", growth_rate_ml_s, 0.0, 20.0)
+        validated_damping = _check_init_float("damping_tau_s", damping_tau_s, 0.1, 10_000.0)
         validated_baseline_tau = _check_init_float(
-            "baseline_decay_tau_s", baseline_decay_tau_s, 0.0, _DAMPING_TAU_BOUNDS_S[1]
+            "baseline_decay_tau_s", baseline_decay_tau_s, 0.0, 10_000.0
         )
         validated_osc_amp = _check_init_float(
             "oscillation_amplitude", oscillation_amplitude, 0.0, 1.0
@@ -207,36 +150,30 @@ class SyntheticRheedCamera:
         if isinstance(oscillation_phase_rad, bool) or not math.isfinite(oscillation_phase_rad):
             raise ValueError(f"oscillation_phase_rad must be finite, got {oscillation_phase_rad!r}")
         resolved_spacing = (
-            min(_DEFAULT_STREAK_SPACING_PX, float(width))
-            if streak_spacing_px is None
-            else streak_spacing_px
+            min(80.0, float(width)) if streak_spacing_px is None else streak_spacing_px
         )
         validated_spacing = _check_init_float(
             "streak_spacing_px", resolved_spacing, _MIN_STREAK_SPACING_PX, float(width)
         )
-        lo_ord, hi_ord = _RECON_ORDER_BOUNDS
         if (
             isinstance(reconstruction_order, bool)
             or not isinstance(reconstruction_order, int)
-            or reconstruction_order < lo_ord
-            or reconstruction_order > hi_ord
+            or reconstruction_order < 1
+            or reconstruction_order > 8
         ):
             raise ValueError(
-                f"reconstruction_order must be int in [{lo_ord}, {hi_ord}], "
-                f"got {reconstruction_order!r}"
+                f"reconstruction_order must be int in [1, 8], got {reconstruction_order!r}"
             )
-        validated_exposure = _check_init_float("exposure_us", exposure_us, *_EXPOSURE_BOUNDS_US)
-        validated_gain = _check_init_float("gain_db", gain_db, *_GAIN_BOUNDS_DB)
-        validated_noise = _check_init_float("noise_std", noise_std, *_NOISE_STD_BOUNDS_DN)
+        validated_exposure = _check_init_float("exposure_us", exposure_us, 10.0, 1_000_000.0)
+        validated_gain = _check_init_float("gain_db", gain_db, 0.0, 48.0)
+        validated_noise = _check_init_float("noise_std", noise_std, 0.0, 100.0)
 
-        resolved_shadow_y = (
-            _DEFAULT_SHADOW_EDGE_FRAC * height if shadow_edge_y is None else shadow_edge_y
-        )
+        resolved_shadow_y = 0.78 * height if shadow_edge_y is None else shadow_edge_y
         if isinstance(resolved_shadow_y, bool) or not math.isfinite(resolved_shadow_y):
             raise ValueError(f"shadow_edge_y must be finite, got {shadow_edge_y!r}")
 
         resolved_spec_pos = (
-            (width / 2.0, _DEFAULT_SPECULAR_Y_FRAC * height)
+            (width / 2.0, 0.35 * height)
             if specular_position is None
             else (specular_position[0], specular_position[1])
         )
@@ -302,31 +239,25 @@ class SyntheticRheedCamera:
 
         spec_x, spec_y = self._specular_position
 
-        edge_sigma = max(_SHADOW_EDGE_MIN_SIGMA_PX, _SHADOW_EDGE_HEIGHT_FRAC * h)
-        shadow_arg = np.clip(
-            (y_f - self._shadow_edge_y) / edge_sigma, -_SIGMOID_EXP_CLIP, _SIGMOID_EXP_CLIP
-        )
+        edge_sigma = max(2.0, 0.025 * h)
+        # Clip logistic exponent to avoid float32 exp() overflow
+        shadow_arg = np.clip((y_f - self._shadow_edge_y) / edge_sigma, -40.0, 40.0)
         shadow_mask = (1.0 / (1.0 + np.exp(shadow_arg))).astype(np.float32)
 
-        halo_y = max(0.0, self._shadow_edge_y - _HALO_OFFSET_Y_FRAC * h)
-        halo_sx = max(_HALO_MIN_SIGMA_PX, _HALO_SX_WIDTH_FRAC * w)
-        halo_sy = max(_HALO_MIN_SIGMA_PX, _HALO_SY_HEIGHT_FRAC * h)
-        halo = _HALO_AMPLITUDE * np.exp(
+        halo_y = max(0.0, self._shadow_edge_y - 0.18 * h)
+        halo_sx = max(_HALO_MIN_SIGMA_PX, 0.32 * w)
+        halo_sy = max(_HALO_MIN_SIGMA_PX, 0.28 * h)
+        halo = 0.16 * np.exp(
             -0.5 * (((x_f - spec_x) / halo_sx) ** 2 + ((y_f - halo_y) / halo_sy) ** 2)
         )
 
-        streak_center_y = (
-            _STREAK_CENTER_SHADOW_FRAC * self._shadow_edge_y
-            + (1.0 - _STREAK_CENTER_SHADOW_FRAC) * spec_y
-        )
-        streak_sy = max(_STREAK_MIN_SY_PX, _STREAK_SY_SHADOW_FRAC * self._shadow_edge_y)
+        # Blend streak y-center 60% from specular y toward shadow_edge_y
+        streak_center_y = 0.60 * self._shadow_edge_y + 0.40 * spec_y
+        streak_sy = max(12.0, 0.26 * self._shadow_edge_y)
         vertical_env = np.exp(-0.5 * ((y_f - streak_center_y) / streak_sy) ** 2)
 
         spacing = max(_MIN_STREAK_SPACING_PX, self._streak_spacing_px)
-        int_sigma_x = max(
-            _INT_STREAK_MIN_SIGMA_PX,
-            min(_INT_STREAK_MAX_SIGMA_PX, _INT_STREAK_SPACING_FRAC * spacing),
-        )
+        int_sigma_x = max(1.8, min(6.0, 0.055 * spacing))
         streaks = np.zeros((h, w), dtype=np.float32)
         max_order = max(1, math.ceil(max(spec_x, w - spec_x) / spacing))
         for k in range(-max_order, max_order + 1):
@@ -336,13 +267,13 @@ class SyntheticRheedCamera:
                 or xk > w + _STREAK_CLIP_SIGMAS * int_sigma_x
             ):
                 continue
-            amp = _INT_STREAK_AMPLITUDE * (_INT_STREAK_ORDER_DECAY ** abs(k))
+            amp = 0.30 * (0.68 ** abs(k))  # monotonic falloff at higher diffraction orders
             profile_x = np.exp(-0.5 * ((x_f - xk) / int_sigma_x) ** 2)
             streaks += (amp * profile_x * vertical_env).astype(np.float32)
 
         order = max(1, self._reconstruction_order)
         if order > 1:
-            frac_sigma_x = max(_FRAC_STREAK_MIN_SIGMA_PX, _FRAC_STREAK_SIGMA_SCALE * int_sigma_x)
+            frac_sigma_x = max(1.3, 0.75 * int_sigma_x)
             for k in range(-max_order, max_order):
                 for m in range(1, order):
                     xf = spec_x + (k + m / order) * spacing
@@ -352,17 +283,15 @@ class SyntheticRheedCamera:
                     ):
                         continue
                     dist_orders = abs(k + m / order)
-                    amp = _FRAC_STREAK_AMPLITUDE * (_FRAC_STREAK_ORDER_DECAY**dist_orders)
+                    amp = 0.10 * (0.72**dist_orders)
                     profile_x = np.exp(-0.5 * ((x_f - xf) / frac_sigma_x) ** 2)
                     streaks += (amp * profile_x * vertical_env).astype(np.float32)
 
-        dark_offset = np.float32(_DARK_FLOOR_OFFSET)
+        dark_offset = np.float32(0.025)
         self._static_field = (dark_offset + (halo + streaks) * shadow_mask).astype(np.float32)
 
-        spec_sx = max(
-            _SPECULAR_MIN_SX_PX, min(_SPECULAR_MAX_SX_PX, _SPECULAR_SX_SPACING_FRAC * spacing)
-        )
-        spec_sy = max(_SPECULAR_MIN_SY_PX, _SPECULAR_SY_HEIGHT_FRAC * h)
+        spec_sx = max(2.5, min(10.0, 0.08 * spacing))
+        spec_sy = max(3.0, 0.035 * h)
         spec_spot = np.exp(
             -0.5 * (((x_f - spec_x) / spec_sx) ** 2 + ((y_f - spec_y) / spec_sy) ** 2)
         )
@@ -523,15 +452,13 @@ class SyntheticRheedCamera:
         )
         osc_phase = math.tau * self._growth_rate_ml_s * elapsed_s + self._oscillation_phase_rad
         osc_term = self._oscillation_amplitude * decay_osc * math.cos(osc_phase)
-        spec_mod = max(
-            _SPEC_MOD_MIN, _SPEC_MOD_STATIC_BASE + _SPEC_MOD_DECAY_WEIGHT * decay_base + osc_term
-        )
+        spec_mod = max(0.05, 0.85 + 0.15 * decay_base + osc_term)
 
         exposure_scale = self._exposure_us / _NOMINAL_EXPOSURE_US
-        amp_gain = 10.0 ** (self._gain_db / _DB_AMPLITUDE_DIVISOR)
+        amp_gain = 10.0 ** (self._gain_db / 20.0)  # voltage/amplitude dB gain
 
         optical_field = exposure_scale * (
-            self._static_field + np.float32(_SPEC_SPOT_WEIGHT * spec_mod) * self._specular_profile
+            self._static_field + np.float32(0.30 * spec_mod) * self._specular_profile
         )
 
         is_16bit = self._pixel_format is SyntheticPixelFormat.MONO16
@@ -540,8 +467,9 @@ class SyntheticRheedCamera:
 
         if self._noise_std > 0:
             if self._enable_shot_noise:
-                photon_scale = _SHOT_NOISE_PHOTONS_16BIT if is_16bit else _SHOT_NOISE_PHOTONS_8BIT
-                expected_photons = np.clip(optical_field, 0, _SHOT_NOISE_FIELD_MAX) * photon_scale
+                # Effective full-well photons for Poisson shot noise
+                photon_scale = 4000.0 if is_16bit else 200.0
+                expected_photons = np.clip(optical_field, 0, 2.0) * photon_scale
                 noisy_optical = self._rng.poisson(expected_photons).astype(np.float32) / np.float32(
                     photon_scale
                 )
@@ -569,7 +497,7 @@ class SyntheticRheedCamera:
             timestamp_s=timestamp_s,
             frame_id=self._frame_counter,
             bit_depth=bit_depth,
-            hardware_timestamp_ns=round(elapsed_s * _NS_PER_SECOND),
+            hardware_timestamp_ns=round(elapsed_s * 1_000_000_000.0),
             pixel_format=self._pixel_format,
             source_id=self._info.camera_id,
         )
