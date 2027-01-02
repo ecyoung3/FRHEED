@@ -28,15 +28,11 @@ _LOADED_LIBRARIES: dict[pathlib.Path, ctypes.CDLL] = {}
 
 SPIN_BOOL_FALSE: int = 0
 SPIN_BOOL_TRUE: int = 1
-EVENT_TIMEOUT_NONE: int = 0
 EVENT_TIMEOUT_INFINITE: int = 0xFFFFFFFFFFFFFFFF
 
 # Signed 64-bit bounds for GenICam int64_t writes
 INT64_MIN: int = -(1 << 63)
 INT64_MAX: int = (1 << 63) - 1
-
-# Default frame timeout (ms), derived from base.DEFAULT_FRAME_TIMEOUT_S
-DEFAULT_FRAME_TIMEOUT_MS: int = round(base.DEFAULT_FRAME_TIMEOUT_S * 1000)
 
 # Initial C string buffer sizes (bytes) for SpinnakerC calls
 SHORT_BUF_SIZE: int = 64
@@ -46,12 +42,8 @@ LONG_BUF_SIZE: int = 512
 
 # Library discovery constants
 _ENV_DLL_OVERRIDE: str = "SPINNAKER_C_DLL"
-_PREFERRED_WIN_DLL: str = "SpinnakerC_v140.dll"
 _LINUX_MACOS_LIB_NAME: str = "Spinnaker_C"
 _WINDOWS_VS_SUBDIRS: tuple[str, ...] = ("vs2015", "vs2017", "vs2019", "vs2022")
-
-# 32-bit Windows uses stdcall (WinDLL); 64-bit uses CDLL
-_MAX_32BIT_POINTER: int = 2**32
 
 
 class SpinError(enum.IntEnum):
@@ -208,14 +200,6 @@ PIXEL_FORMAT_ENUM_TO_NAME: dict[int, str] = {
     SpinPixelFormat.RGB8: "RGB8",
 }
 
-_ACCESS_MODE_MAP: dict[SpinAccessMode, models.CameraAccessMode] = {
-    SpinAccessMode.NI: models.CameraAccessMode.NOT_IMPLEMENTED,
-    SpinAccessMode.NA: models.CameraAccessMode.NOT_AVAILABLE,
-    SpinAccessMode.WO: models.CameraAccessMode.WRITE_ONLY,
-    SpinAccessMode.RO: models.CameraAccessMode.READ_ONLY,
-    SpinAccessMode.RW: models.CameraAccessMode.READ_WRITE,
-}
-
 # Unpacked specs: pixel_format -> (dtype, bytes_per_pixel, channels, bit_depth)
 UNPACKED_PIXEL_SPECS: dict[str, tuple[type[np.uint8] | type[np.uint16], int, int, int]] = {
     "Mono8": (np.uint8, 1, 1, 8),
@@ -270,7 +254,17 @@ def to_camera_access_mode(mode: SpinAccessMode | int) -> models.CameraAccessMode
         spin_mode = SpinAccessMode(mode)
     except ValueError:
         return models.CameraAccessMode.NOT_AVAILABLE
-    return _ACCESS_MODE_MAP.get(spin_mode, models.CameraAccessMode.NOT_AVAILABLE)
+    match spin_mode:
+        case SpinAccessMode.NI:
+            return models.CameraAccessMode.NOT_IMPLEMENTED
+        case SpinAccessMode.WO:
+            return models.CameraAccessMode.WRITE_ONLY
+        case SpinAccessMode.RO:
+            return models.CameraAccessMode.READ_ONLY
+        case SpinAccessMode.RW:
+            return models.CameraAccessMode.READ_WRITE
+        case _:
+            return models.CameraAccessMode.NOT_AVAILABLE
 
 
 def _is_release_spinnaker_c_dll(path: pathlib.Path) -> bool:
@@ -353,7 +347,7 @@ def _find_windows_spinnaker_dll() -> pathlib.Path:
             search_dir = root / sub
             if not search_dir.is_dir():
                 continue
-            preferred = search_dir / _PREFERRED_WIN_DLL
+            preferred = search_dir / "SpinnakerC_v140.dll"
             if preferred.is_file():
                 return preferred
             release_dlls = sorted(
@@ -453,10 +447,9 @@ def load_spinnaker_c_library(library_path: str | pathlib.Path | None = None) -> 
         sdk_root = _infer_windows_sdk_root(path)
         _register_windows_dll_dirs(path, sdk_root)
         try:
+            # 32-bit Windows uses stdcall (WinDLL); 64-bit uses CDLL
             loaded: ctypes.CDLL = (
-                ctypes.WinDLL(str(path))
-                if sys.maxsize <= _MAX_32BIT_POINTER
-                else ctypes.CDLL(str(path))
+                ctypes.WinDLL(str(path)) if sys.maxsize <= 2**32 else ctypes.CDLL(str(path))
             )
         except OSError as exc:
             raise base.CameraError(f"Failed to load Spinnaker C DLL '{path}': {exc}") from exc
