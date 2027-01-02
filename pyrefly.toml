@@ -15,8 +15,8 @@ project-excludes = [
     "src/frheed/cameras/usb/**",
 ]
 
-# Resolve first-party `frheed` imports from the `src/` layout
-search-path = ["src"]
+# Resolve first-party `frheed` imports from `src/` and test helper packages from repo root
+search-path = ["src", "."]
 
 # Minimum supported Python version for type semantics
 python-version = "3.12"

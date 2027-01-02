@@ -14,7 +14,7 @@ from typing import Any
 import numpy as np
 import PySpin
 
-from frheed.cameras import CameraError
+from frheed.cameras.base import CameraError
 
 # Editable camera settings to show
 _GUI_SETTINGS = {
