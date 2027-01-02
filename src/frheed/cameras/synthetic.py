@@ -23,14 +23,14 @@ import numpy.typing as npt
 from frheed.cameras import base
 from frheed.core import config, models
 
-# Minimum valid synthetic sensor dimension in pixels (ensures room for streaks & shadow edge).
+# Min synthetic sensor dim (px) for streaks and shadow edge
 _MIN_SENSOR_DIM_PX: int = 16
 
-# Default fractional vertical positions of the shadow edge and specular spot on the sensor.
+# Default fractional y-positions of shadow edge and specular spot
 _DEFAULT_SHADOW_EDGE_FRAC: float = 0.78
 _DEFAULT_SPECULAR_Y_FRAC: float = 0.35
 
-# Spatial template geometry and relative intensity weights (normalized to [0, 1] full scale).
+# Spatial template geometry and intensity weights (normalized [0, 1])
 _SHADOW_EDGE_MIN_SIGMA_PX: float = 2.0
 _SHADOW_EDGE_HEIGHT_FRAC: float = 0.025
 _SIGMOID_EXP_CLIP: float = 40.0  # avoids float32 exp() overflow in logistic shadow mask
@@ -39,7 +39,7 @@ _HALO_MIN_SIGMA_PX: float = 20.0
 _HALO_SX_WIDTH_FRAC: float = 0.32
 _HALO_SY_HEIGHT_FRAC: float = 0.28
 _HALO_AMPLITUDE: float = 0.16
-# Convex blend placing streak vertical center 60% toward shadow_edge_y from specular y.
+# Convex blend: streak y-center 60% from specular y toward shadow_edge_y
 _STREAK_CENTER_SHADOW_FRAC: float = 0.60
 _STREAK_MIN_SY_PX: float = 12.0
 _STREAK_SY_SHADOW_FRAC: float = 0.26
@@ -62,7 +62,7 @@ _SPECULAR_SX_SPACING_FRAC: float = 0.08
 _SPECULAR_MIN_SY_PX: float = 3.0
 _SPECULAR_SY_HEIGHT_FRAC: float = 0.035
 
-# Specular oscillation modulation and sensor gain/noise scaling constants.
+# Specular oscillation modulation and gain/noise scaling
 _SPEC_MOD_MIN: float = 0.05
 _SPEC_MOD_STATIC_BASE: float = 0.85
 _SPEC_MOD_DECAY_WEIGHT: float = 0.15
@@ -76,7 +76,7 @@ _SHOT_NOISE_PHOTONS_16BIT: float = 4000.0  # effective full-well photons for 16-
 _SHOT_NOISE_FIELD_MAX: float = 2.0
 _NS_PER_SECOND: float = 1_000_000_000.0
 
-# Valid parameter bounds shared across __init__, list_parameters, and set_parameter.
+# Parameter bounds shared across __init__, list_parameters, set_parameter
 _EXPOSURE_BOUNDS_US: tuple[float, float] = (10.0, 1_000_000.0)
 _GAIN_BOUNDS_DB: tuple[float, float] = (0.0, 48.0)
 _FPS_BOUNDS_HZ: tuple[float, float] = (0.1, 500.0)

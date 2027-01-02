@@ -23,7 +23,7 @@ from frheed.core import models
 
 logger = logging.getLogger(__name__)
 
-# Keep Windows DLL directory handles alive and deduplicated for the lifetime of the process.
+# Keep Windows DLL dir handles alive and deduplicated for process lifetime
 _DLL_DIR_HANDLES: list[Any] = []
 _REGISTERED_DLL_DIRS: set[str] = set()
 _LOADED_LIBRARIES: dict[pathlib.Path, ctypes.CDLL] = {}
@@ -33,23 +33,23 @@ SPIN_BOOL_TRUE: int = 1
 EVENT_TIMEOUT_NONE: int = 0
 EVENT_TIMEOUT_INFINITE: int = 0xFFFFFFFFFFFFFFFF
 
-# Signed 64-bit integer bounds for GenICam ``int64_t`` writes.
+# Signed 64-bit bounds for GenICam int64_t writes
 _INT64_MIN: int = -(1 << 63)
 _INT64_MAX: int = (1 << 63) - 1
 
-# Default frame acquisition timeout in milliseconds, derived from ``base.DEFAULT_FRAME_TIMEOUT_S``.
+# Default frame timeout (ms), derived from base.DEFAULT_FRAME_TIMEOUT_S
 _DEFAULT_FRAME_TIMEOUT_MS: int = round(base.DEFAULT_FRAME_TIMEOUT_S * 1000)
 
-# Library discovery constants.
+# Library discovery constants
 _ENV_DLL_OVERRIDE: str = "SPINNAKER_C_DLL"
 _PREFERRED_WIN_DLL: str = "SpinnakerC_v140.dll"
 _LINUX_MACOS_LIB_NAME: str = "Spinnaker_C"
 _WINDOWS_VS_SUBDIRS: tuple[str, ...] = ("vs2015", "vs2017", "vs2019", "vs2022")
 
-# 32-bit Windows builds use stdcall (ctypes.WinDLL); 64-bit Windows uses the unified ABI (CDLL).
+# 32-bit Windows uses stdcall (WinDLL); 64-bit uses CDLL
 _MAX_32BIT_POINTER: int = 2**32
 
-# Initial C string buffer sizes (bytes) for SpinnakerC string-retrieval calls.
+# Initial C string buffer sizes (bytes) for SpinnakerC calls
 _SHORT_BUF_SIZE: int = 64
 _NAME_BUF_SIZE: int = 128
 _DEFAULT_BUF_SIZE: int = 256
@@ -218,7 +218,7 @@ _ACCESS_MODE_MAP: dict[SpinAccessMode, models.CameraAccessMode] = {
     SpinAccessMode.RW: models.CameraAccessMode.READ_WRITE,
 }
 
-# Unpacked format specs: pixel_format -> (numpy dtype, bytes_per_pixel, channels, bit_depth).
+# Unpacked specs: pixel_format -> (dtype, bytes_per_pixel, channels, bit_depth)
 _UNPACKED_PIXEL_SPECS: dict[str, tuple[type[np.uint8] | type[np.uint16], int, int, int]] = {
     "Mono8": (np.uint8, 1, 1, 8),
     "Mono16": (np.uint16, 2, 1, 16),
@@ -472,7 +472,7 @@ def load_spinnaker_c_library(library_path: str | pathlib.Path | None = None) -> 
     return loaded
 
 
-# Mutable C output string buffer pointer type (rejects immutable Python ``bytes``).
+# Mutable C output char* type (rejects immutable Python bytes)
 _MUTABLE_CHAR_PTR = ctypes.POINTER(ctypes.c_char)
 
 # C prototype table: function_name -> argtypes (all SpinnakerC functions return spinError / c_int)
@@ -770,7 +770,7 @@ def unpack_mono10p(raw: npt.NDArray[np.uint8], height: int, width: int) -> npt.N
     return out.reshape((height, width))
 
 
-# Packed format decoders: pixel_format -> (decoder, wire_bits_per_pixel, effective_bit_depth).
+# Packed decoders: pixel_format -> (decoder, wire_bpp, bit_depth)
 _PACKED_DECODERS: dict[
     str,
     tuple[Callable[[npt.NDArray[np.uint8], int, int], npt.NDArray[np.uint16]], int, int],
@@ -902,7 +902,7 @@ class SpinnakerCLib:
                 fn.argtypes = argtypes
                 fn.restype = ctypes.c_int
             except AttributeError:
-                # Plain Python callables in unit-test mocks may not support argtypes/restype.
+                # Unit-test mock callables may not support argtypes/restype
                 pass
 
     def _get_last_error_message(self) -> str:

@@ -59,8 +59,7 @@ def test_synthetic_camera_to_core_growth_rate_and_streak_spacing() -> None:
             if first_profile is None:
                 first_profile = profile
 
-        # Shift streak spacing to simulate a compressively strained film (+8% larger lattice
-        # parameter -> ~7.4% narrower streak spacing) and verify calibration transfer.
+        # Shift streak spacing (+8% film lattice) to verify calibration transfer
         strained_spacing = true_streak_spacing / 1.08
         cam.set_parameter("StreakSpacingPx", strained_spacing)
         film_profile = roi.extract_line_profile(cam.read_frame(), streak_line)

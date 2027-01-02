@@ -9,13 +9,13 @@ from typing import Protocol, Self, runtime_checkable
 
 from frheed.core import models
 
-# Default timeout in seconds when waiting for the next camera frame.
+# Default frame wait timeout (s)
 DEFAULT_FRAME_TIMEOUT_S: float = 2.0
 
-# Default sliding-window size (frames) for real-time FPS estimation (~2 s at 30 fps).
+# Sliding-window size (frames) for FPS (~2 s at 30 fps)
 DEFAULT_FPS_WINDOW_SIZE: int = 60
 
-# At least 2 timestamps are required to compute a non-zero inter-frame interval.
+# Need >= 2 timestamps to compute non-zero dt
 _MIN_FPS_WINDOW_SIZE: int = 2
 
 type CameraParameterValue = float | int | bool | str

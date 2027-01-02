@@ -20,20 +20,20 @@ from frheed.core import image, models
 
 logger = logging.getLogger(__name__)
 
-# Default upper bound (exclusive) when probing OS USB camera indices 0..N-1.
+# Default upper bound (exclusive) when probing USB indices 0..N-1
 DEFAULT_USB_MAX_INDEX: int = 5
 
-# Camera ID prefix emitted by ``discover_usb_cameras`` and accepted by ``OpenCVUsbCamera``.
+# Camera ID prefix used by discover_usb_cameras and OpenCVUsbCamera
 _USB_ID_PREFIX: str = "usb:"
 
 # DirectShow/legacy V4L2 sentinel for manual exposure mode (0.25 = manual, 0.75 = auto).
 # Note: newer V4L2 (1/3) and MSMF (0/1) backends may use different sentinels.
 _MANUAL_EXPOSURE_VALUE: float = 0.25
 
-# Short backoff between failed USB capture read attempts (5 ms).
+# Short backoff between failed USB capture reads (5 ms)
 _RETRY_SLEEP_S: float = 0.005
 
-# Maximum 8-bit unsigned pixel value used when clipping non-uint8/uint16 capture arrays.
+# Max 8-bit pixel value for clipping non-uint8/uint16 frames
 _MAX_8BIT: int = 255
 
 

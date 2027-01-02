@@ -23,10 +23,10 @@ _BACKEND_NAME: str = "spinnaker"
 _ID_PREFIX: str = "spinnaker:"
 _MS_PER_SECOND: float = 1000.0
 
-# Upper bound on consecutive incomplete GigE/USB3 frames retried within a single read_frame call.
+# Max consecutive incomplete GigE/USB3 frames retried per read_frame
 _MAX_INCOMPLETE_RETRIES: int = 16
 
-# Curated user-editable camera settings for UI presentation (matching legacy flir module)
+# Curated editable camera settings for UI (matches legacy flir module)
 GUI_SETTINGS: dict[str, str] = {
     "AcquisitionFrameRate": "Frame Rate",
     "AcquisitionFrameRateEnable": "Enable Frame Rate",
@@ -46,7 +46,7 @@ GUI_SETTINGS: dict[str, str] = {
     "GammaEnable": "Enable Gamma",
 }
 
-# Curated read-only camera info nodes for UI presentation
+# Curated read-only camera info nodes for UI
 GUI_INFO: dict[str, str] = {
     "Width": "Frame Width",
     "SensorWidth": "Sensor Width",
@@ -70,7 +70,7 @@ GUI_INFO: dict[str, str] = {
     "SerialPortBaudRate": "Baud Rate",
 }
 
-# Curated command nodes for UI presentation
+# Curated command nodes for UI
 GUI_FUNCTIONS: dict[str, str] = {
     "DeviceReset": "Reboot",
     "FactoryReset": "Factory Reset",
